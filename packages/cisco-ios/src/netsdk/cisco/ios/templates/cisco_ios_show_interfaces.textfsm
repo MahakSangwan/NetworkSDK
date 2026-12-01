@@ -2,8 +2,9 @@
 # identical to ntc-templates 9.3.0 and master d0f5c62f8d30a24ae1daa3ae3ee4746a95353c5a
 # plus one rule for a third field after the speed that is neither "media type
 # is" nor "TX/FX" (e.g. "Auto-duplex, Auto Speed, MII"), which the last
-# speed rule read into SPEED. Delete this file once a released ntc-templates
-# has the fix (D50).
+# speed rule read into SPEED; the fix is in
+# https://github.com/networktocode/ntc-templates/pull/2391. Delete this file
+# once a released ntc-templates has the fix (D50).
 Value Required INTERFACE (\S+)
 Value LINK_STATUS (.+?)
 Value PROTOCOL_STATUS (.+?)
