@@ -159,6 +159,56 @@ def test_unknown_spellings_are_logged_not_fatal(caplog: pytest.LogCaptureFixture
     assert len(caplog.records) == 2
 
 
+def management_port(line: str) -> str:
+    # Hand-written after a WS-C2960S 12.2(55)SE9 management port (D50).
+    return (
+        "FastEthernet0 is up, line protocol is up\r\n"
+        "  Hardware is Fast Ethernet, address is 0014.1c57.a400 (bia 0014.1c57.a400)\r\n"
+        "  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec,\r\n"
+        "     reliability 255/255, txload 1/255, rxload 1/255\r\n"
+        "  Encapsulation ARPA, loopback not set\r\n"
+        "  Keepalive set (10 sec)\r\n"
+        f"  {line}\r\n"
+        "  ARP type: ARPA, ARP Timeout 04:00:00\r\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "speed", "duplex", "media_type"),
+    [
+        ("Auto-duplex, Auto Speed, MII", None, "auto", "MII"),
+        ("Full-duplex, 100Mb/s, MII", 100_000, "full", "MII"),
+        # Unchanged by the corrected template: the released rules still apply.
+        ("Full-duplex, 100Mb/s, 100BaseTX/FX", 100_000, "full", None),
+        ("Full-duplex, 1000Mb/s, media type is RJ45", 1_000_000, "full", "RJ45"),
+        ("Auto-duplex, Auto-speed", None, "auto", None),
+    ],
+)
+def test_third_field_after_the_speed(
+    line: str,
+    speed: int | None,
+    duplex: str,
+    media_type: str | None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    [interface] = parse_show_interfaces(management_port(line))
+    assert (interface.speed, interface.duplex, interface.media_type) == (speed, duplex, media_type)
+    assert caplog.records == []
+
+
+def test_released_template_still_reads_the_third_field_as_speed() -> None:
+    # Why the corrected copy exists. When this fails, a released ntc-templates
+    # has the fix: delete the copy (D50).
+    from ntc_templates.parse import parse_output
+
+    [row] = parse_output(
+        platform="cisco_ios",
+        command="show interfaces",
+        data=management_port("Full-duplex, 100Mb/s, MII"),
+    )
+    assert row["speed"] == "100Mb/s, MII"
+
+
 # -- device ----------------------------------------------------------------
 
 

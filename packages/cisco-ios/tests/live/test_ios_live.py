@@ -186,11 +186,11 @@ def test_get_interfaces(shared: CiscoIOS, caplog: pytest.LogCaptureFixture) -> N
         interfaces = shared.get_interfaces()
     print(f"\n{len(interfaces)} interfaces")
     # No MACs or descriptions: this output gets pasted back for review.
-    print(f"{'name':<28} {'en':<3} {'up':<3} {'speed':>10} {'duplex':<6} {'mtu':>5}")
+    print(f"{'name':<28} {'en':<3} {'up':<3} {'speed':>10} {'duplex':<6} {'mtu':>5} {'media'}")
     for i in interfaces:
         print(
             f"{i.name:<28} {i.enabled!s:<3.1} {i.oper_up!s:<3.1} {i.speed or '-':>10} "
-            f"{i.duplex or '-':<6} {i.mtu or '-':>5}"
+            f"{i.duplex or '-':<6} {i.mtu or '-':>5} {i.media_type or '-'}"
         )
     with_mac = sum(i.mac_address is not None for i in interfaces)
     print(f"{with_mac} of {len(interfaces)} have a MAC address")

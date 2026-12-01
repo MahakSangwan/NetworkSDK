@@ -113,8 +113,14 @@ _NOT_NEGOTIATED = {"", "auto-speed", "auto speed", "auto"}
 _ADMIN_DOWN = {"administratively down", "deleted"}
 
 
+#: Released ntc-templates reads "Auto Speed, MII" (a third field after the
+#: speed, e.g. a 2960S management port) as the speed, losing a negotiated
+#: speed; delete with the file once a release has the fix (D50).
+_INTERFACES_TEMPLATE = Path(__file__).parent / "templates" / "cisco_ios_show_interfaces.textfsm"
+
+
 def parse_show_interfaces(output: str) -> list[IOSInterface]:
-    rows = parse_textfsm(PLATFORM, SHOW_INTERFACES, output)
+    rows = parse_textfsm(PLATFORM, SHOW_INTERFACES, output, template=_INTERFACES_TEMPLATE)
     interfaces = [_interface(row) for row in rows]
     names = [interface.name for interface in interfaces]
     if len(set(names)) != len(names):
