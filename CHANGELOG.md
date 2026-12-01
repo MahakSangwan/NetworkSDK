@@ -1,0 +1,39 @@
+# Changelog
+
+Releases are git tags of this repo. Install every netsdk package from the
+same tag (see the README). While netsdk is 0.x, all packages share one
+version.
+
+## 0.1.1 (2026-12-01)
+
+### Fixed
+
+- **cisco-ios, `get_interfaces()`:** speed and media type are read correctly
+  when `show interfaces` prints a third field after the speed, as the
+  management port `FastEthernet0` on Catalyst 2960S switches does
+  (`Auto-duplex, Auto Speed, MII`). Before this fix, such a port logged
+  `unrecognised speed 'Auto Speed, MII'`, `speed` was `None` even when the
+  port had negotiated one, and `media_type` was `None`. Now `speed` is the
+  negotiated speed (or `None` for auto), `media_type` is `"MII"`, and no
+  warning is logged. Other interfaces are unchanged.
+
+### Upgrading
+
+No code changes are needed. Move **every** netsdk package to the new tag:
+
+- uv: change `tag = "v0.1.0"` to `tag = "v0.1.1"` on each netsdk line under
+  `[tool.uv.sources]`, then run
+  `uv lock --upgrade-package netsdk-core --upgrade-package netsdk-cisco-ios --upgrade-package netsdk-cisco-nxos`
+  and `uv sync`. Leave out the packages you don't use.
+- pip: use `TAG=v0.1.1` (or the new tag in each `requirements.txt` line) and
+  run the same install command with `--upgrade`, keeping the `netsdk-core`
+  line.
+
+`netsdk-core` and `netsdk-cisco-nxos` have no changes in this release; they
+carry the new version only because all packages share it.
+
+## 0.1.0 (2026-11-23)
+
+First tagged release, a reference point for the NetBox bootstrap project.
+`cisco-ios` and `cisco-nxos` getters were live-verified against real devices;
+the NetBox integration itself was not yet tested.

@@ -1722,7 +1722,7 @@ wheels = [
 
 [[package]]
 name = "netsdk-cisco-ios"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/cisco-ios" }
 dependencies = [
     { name = "genie" },
@@ -1743,7 +1743,7 @@ requires-dist = [
 
 [[package]]
 name = "netsdk-cisco-nxos"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/cisco-nxos" }
 dependencies = [
     { name = "netsdk-core", extra = ["ssh"] },
@@ -1754,7 +1754,7 @@ requires-dist = [{ name = "netsdk-core", extras = ["ssh"], editable = "packages/
 
 [[package]]
 name = "netsdk-core"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "pydantic" },

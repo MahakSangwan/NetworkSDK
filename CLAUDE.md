@@ -70,5 +70,6 @@ Consumers install from git at a tag, every package from one commit. While
 1. Set the same `version` in every `packages/*/pyproject.toml`; bump the
    `netsdk-core>=0.N,<0.N+1` pins when the minor changes (D7). `uv lock`.
 2. Checks and unit tests pass; Mahak has live-tested what changed.
-3. Record the release in the D49 entry, commit, then `git tag -a vX.Y.Z`
+3. Record the release in the D49 entry and in `CHANGELOG.md` (fixes and
+   changes as consumers see them, plus upgrade steps), commit, then `git tag -a vX.Y.Z`
    and push the commit and the tag. Never move or delete a pushed tag.

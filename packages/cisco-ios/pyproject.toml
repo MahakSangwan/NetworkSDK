@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-cisco-ios"
-version = "0.1.0"
+version = "0.1.1"
 description = "netsdk SDK for Cisco IOS (classic) devices"
 readme = "README.md"
 authors = [

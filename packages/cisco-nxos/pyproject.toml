@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-cisco-nxos"
-version = "0.1.0"
+version = "0.1.1"
 description = "netsdk SDK for Cisco NX-OS (standalone Nexus) devices"
 readme = "README.md"
 authors = [
