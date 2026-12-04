@@ -1,5 +1,7 @@
 """netsdk SDK for Cisco IOS (classic)."""
 
+from importlib.metadata import version
+
 from netsdk.cisco.ios.device import CiscoIOS
 from netsdk.cisco.ios.models import (
     IOSVLAN,
@@ -12,7 +14,8 @@ from netsdk.cisco.ios.models import (
 )
 from netsdk.cisco.ios.transport import IOSSSHTransport
 
-__version__ = "0.1.0"
+# From the installed package, so it always matches pyproject.toml.
+__version__ = version("netsdk-cisco-ios")
 
 __all__ = [
     "IOSVLAN",

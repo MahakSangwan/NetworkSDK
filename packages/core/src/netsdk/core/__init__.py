@@ -1,5 +1,7 @@
 """Core building blocks shared by netsdk device packages."""
 
+from importlib.metadata import version
+
 from netsdk.core.capabilities import (
     SupportsFacts,
     SupportsInterfaces,
@@ -40,7 +42,8 @@ from netsdk.core.models import (
 )
 from netsdk.core.transports import Transport
 
-__version__ = "0.1.0"
+# From the installed package, so it always matches pyproject.toml.
+__version__ = version("netsdk-core")
 
 __all__ = [
     "LAG",

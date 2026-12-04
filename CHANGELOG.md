@@ -23,6 +23,11 @@ version.
   `Facts.model` keeps the shorter spelling `show version` prints for the
   master (`WS-C3750-24TS`), so match master and member by serial number.
 
+### Fixed
+
+- **All packages, `__version__`:** read from the installed package. In 0.1.1
+  it still said `"0.1.0"`; the version in the package metadata was correct.
+
 ## 0.1.1 (2026-12-01)
 
 ### Fixed
