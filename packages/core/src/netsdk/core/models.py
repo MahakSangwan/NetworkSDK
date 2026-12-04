@@ -21,7 +21,12 @@ class NetSDKModel(BaseModel):
 
 
 class Facts(NetSDKModel):
-    """Identity of one device (one chassis; stacks are not modelled, D26)."""
+    """Identity of one device.
+
+    On a switch stack these are the master's model and serial number (the
+    stack is managed through it, D51); every member is listed by
+    `get_stack_members()`.
+    """
 
     hostname: str = Field(min_length=1)
     vendor: str = Field(min_length=1)
@@ -188,3 +193,16 @@ class InventoryItem(NetSDKModel):
     #: Version ID, e.g. "V02".
     version_id: str | None = None
     serial_number: str | None = None
+
+
+class StackMember(NetSDKModel):
+    """One switch of a stack managed as one device (NetBox: a virtual chassis member)."""
+
+    #: Switch number the stack gives it (NetBox: virtual chassis position).
+    number: int = Field(ge=1)
+    #: Product ID, e.g. "WS-C3750-24TS".
+    model: str = Field(min_length=1)
+    serial_number: str = Field(min_length=1)
+    #: The member that runs the stack (IOS "Master" or "Active"); `Facts`
+    #: describes this one. Moves to another member on failover.
+    master: bool

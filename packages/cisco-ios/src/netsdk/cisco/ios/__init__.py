@@ -6,6 +6,7 @@ from netsdk.cisco.ios.models import (
     IOSFacts,
     IOSInterface,
     IOSNeighbor,
+    IOSStackMember,
     IOSSwitchport,
     IOSVTPStatus,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "IOSInterface",
     "IOSNeighbor",
     "IOSSSHTransport",
+    "IOSStackMember",
     "IOSSwitchport",
     "IOSVTPStatus",
 ]

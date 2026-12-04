@@ -14,6 +14,7 @@ from netsdk.cisco.ios.commands import (
     SHOW_INVENTORY,
     SHOW_IP_INTERFACE,
     SHOW_LLDP_NEIGHBORS_DETAIL,
+    SHOW_SWITCH,
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
     SHOW_VTP_STATUS,
@@ -23,6 +24,7 @@ from netsdk.cisco.ios.models import (
     IOSFacts,
     IOSInterface,
     IOSNeighbor,
+    IOSStackMember,
     IOSSwitchport,
     IOSVTPStatus,
 )
@@ -37,6 +39,7 @@ from netsdk.cisco.ios.parsers import (
     parse_show_version,
     parse_show_vlan_brief,
     parse_show_vtp_status,
+    parse_stack_members,
 )
 from netsdk.cisco.ios.transport import IOSSSHTransport
 from netsdk.core import (
@@ -138,7 +141,11 @@ class CiscoIOS(Device):
     # -- getters ------------------------------------------------------------
 
     def get_facts(self) -> IOSFacts:
-        """Hostname, model, serial number, OS version and uptime."""
+        """Hostname, model, serial number, OS version and uptime.
+
+        On a switch stack, model and serial number are the master's;
+        get_stack_members() lists every member.
+        """
         raw = self.get_facts_raw()
         with self._attributed():
             return parse_show_version(raw[SHOW_VERSION])
@@ -197,6 +204,22 @@ class CiscoIOS(Device):
                 SHOW_INTERFACES_SWITCHPORT, "no switch ports"
             )
         }
+
+    def get_stack_members(self) -> list[IOSStackMember]:
+        """Every switch present in the stack, by switch number, with its role and state.
+
+        A standalone stackable switch lists itself as the only member.
+        Raises NotSupportedError where `show switch` doesn't exist (routers,
+        switches that can't stack).
+        """
+        raw = self.get_stack_members_raw()
+        with self._attributed():
+            return parse_stack_members(raw[SHOW_VERSION], raw[SHOW_SWITCH])
+
+    def get_stack_members_raw(self) -> dict[str, str]:
+        # `show switch` first: a device without it fails before a second command.
+        switch = self._send_if_supported(SHOW_SWITCH, "not a stackable switch")
+        return {SHOW_SWITCH: switch, SHOW_VERSION: self.send_command(SHOW_VERSION)}
 
     def get_inventory(self) -> list[InventoryItem]:
         """Chassis, modules, power supplies, fans and transceivers, in device order."""

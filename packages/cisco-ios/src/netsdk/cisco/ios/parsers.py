@@ -23,6 +23,7 @@ from netsdk.cisco.ios.commands import (
     SHOW_INVENTORY,
     SHOW_IP_INTERFACE,
     SHOW_LLDP_NEIGHBORS_DETAIL,
+    SHOW_SWITCH,
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
     SHOW_VTP_STATUS,
@@ -32,11 +33,12 @@ from netsdk.cisco.ios.models import (
     IOSFacts,
     IOSInterface,
     IOSNeighbor,
+    IOSStackMember,
     IOSSwitchport,
     IOSVTPStatus,
 )
 from netsdk.cisco.ios.names import full_interface_name
-from netsdk.core import Duplex, InventoryItem, IPAddress, NotSupportedError, ParseError
+from netsdk.core import Duplex, InventoryItem, IPAddress, ParseError
 from netsdk.core.formats import KBPS_PER_UNIT
 from netsdk.core.parsing import parse_genie, parse_textfsm
 
@@ -62,13 +64,11 @@ def parse_show_version(output: str) -> IOSFacts:
         raise ParseError(f"expected one {SHOW_VERSION!r} record, got {len(rows)}")
     row = rows[0]
 
+    # A stack lists the master first (the `cisco ...` and `Processor board
+    # ID` lines), then one entry per other member: facts describe the master
+    # (D51). get_stack_members() lists every member.
     models: list[str] = row["hardware"]
     serials: list[str] = row["serial"]
-    if len(models) > 1 or len(serials) > 1:
-        raise NotSupportedError(
-            f"{SHOW_VERSION!r} lists {max(len(models), len(serials))} chassis; "
-            "switch stacks are not supported"
-        )
     required = {
         "hostname": row["hostname"],
         "version": row["version"],
@@ -78,6 +78,10 @@ def parse_show_version(output: str) -> IOSFacts:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise ParseError(f"{SHOW_VERSION!r} output has no {', '.join(missing)}")
+    if len(models) != len(serials):
+        raise ParseError(
+            f"{SHOW_VERSION!r} lists {len(models)} models but {len(serials)} serial numbers"
+        )
 
     return IOSFacts(
         hostname=row["hostname"],
@@ -100,6 +104,68 @@ def _uptime(row: dict[str, Any]) -> timedelta | None:
         (int(row[field] or 0) * unit for field, unit in _UPTIME_UNITS.items()),
         timedelta(),
     )
+
+
+# -- stack members (show version + show switch, D51) -------------------------
+
+
+def parse_stack_members(version_output: str, switch_output: str) -> list[IOSStackMember]:
+    """Every present member: model and serial from `show version`, the rest
+    from `show switch`.
+
+    Genie maps each member's `Model number` and `System serial number` to its
+    switch number: the master's are in the top block, the others' in their
+    `Switch 0N` sections. ntc-templates lists them only in printed order.
+    Genie's reading of the switch table is not used: it misses the table
+    when the columns are wider than it expects (15.2(2)E8). The master is the
+    member `show switch` calls Master (classic IOS) or Active (IOS-XE).
+    ntc-templates reads `show switch`: Genie lowercases role and state.
+    """
+    version = parse_genie(GENIE_OS, SHOW_VERSION, version_output)["version"]
+    present: dict[str, dict[str, Any]] = version.get("switch_num") or {}
+    if not present:
+        raise ParseError(f"{SHOW_VERSION!r} lists no stack members")
+    rows = {row["switch"]: row for row in parse_textfsm(PLATFORM, SHOW_SWITCH, switch_output)}
+
+    for number in sorted(rows.keys() - present.keys(), key=int):
+        # Provisioned in the config but not in the stack: no model or serial.
+        log.info(
+            "switch %s (%s) is not in %r: not present, skipped",
+            number,
+            rows[number]["state"],
+            SHOW_VERSION,
+        )
+    missing = sorted(present.keys() - rows.keys(), key=int)
+    if missing:
+        raise ParseError(f"{SHOW_SWITCH!r} does not list switch {', '.join(missing)}")
+
+    members = [_stack_member(n, present[n], rows[n]) for n in sorted(present, key=int)]
+    masters = [m.number for m in members if m.master]
+    if len(masters) != 1:
+        raise ParseError(f"expected one stack master, got {len(masters)}")
+    return members
+
+
+_MASTER_ROLES = {"Master", "Active"}
+
+
+def _stack_member(number: str, version: dict[str, Any], row: dict[str, Any]) -> IOSStackMember:
+    try:
+        return IOSStackMember(
+            number=int(number),
+            # The full product ID, e.g. "WS-C3750-24TS-S" (Facts.model reads
+            # the `cisco WS-C3750-24TS (...)` line instead).
+            model=version.get("model_num") or "",
+            serial_number=version.get("system_sn") or "",
+            master=row["role"] in _MASTER_ROLES,
+            priority=int(row["priority"]) if row["priority"] else None,
+            role=row["role"] or None,
+            ready=row["state"] == "Ready",
+            state=row["state"] or None,
+            mac_address=row["mac_address"] or None,
+        )
+    except (ValidationError, ValueError) as exc:
+        raise ParseError(f"unexpected stack member value for switch {number}: {exc}") from exc
 
 
 # -- show interfaces ---------------------------------------------------------

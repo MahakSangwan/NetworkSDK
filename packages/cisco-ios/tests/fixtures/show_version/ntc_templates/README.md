@@ -7,4 +7,4 @@ in [LICENSE](LICENSE).
 
 They cover IOS 12.2 to 16.x from many platforms, so getters are tested against
 releases we don't own rather than tailored to one. Several are switch stacks,
-which `get_facts()` must reject (D26).
+which `get_facts()` reports as their master (D51).

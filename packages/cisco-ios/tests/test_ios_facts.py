@@ -5,10 +5,11 @@ import pytest
 
 from netsdk.cisco.ios import CiscoIOS, IOSFacts, IOSSSHTransport
 from netsdk.cisco.ios.parsers import parse_show_version
-from netsdk.core import Credentials, NotSupportedError, ParseError, SupportsFacts
+from netsdk.core import Credentials, ParseError, SupportsFacts
 from netsdk.core.testing import FakeCLI, FakeConnection
 
 UPSTREAM = Path(__file__).parent / "fixtures" / "show_version" / "ntc_templates"
+STACK = Path(__file__).parent / "fixtures" / "stack"
 
 CREDS = Credentials(username="ro", password="pw")
 
@@ -92,17 +93,40 @@ def test_upstream_single_chassis_samples(
 
 
 @pytest.mark.parametrize(
-    "name",
+    ("name", "hostname", "model", "serial"),
     [
-        "cisco_ios_show_version1",  # 3850 stack of 4
-        "cisco_ios_show_version4",  # 9500 StackWise Virtual pair
-        "cisco_ios_show_version5",
-        "cisco_ios_show_version_special_build",
+        # From each sample's `cisco ... processor` and `Processor board ID` lines.
+        ("cisco_ios_show_version1", "city-building-4-sw", "WS-C3850-48U", "FOC11111111"),  # 4
+        ("cisco_ios_show_version4", "AKBTESTW01", "C9500-40X", "FCW2233FFG3"),  # SVL pair
+        ("cisco_ios_show_version5", "Switch-Hostname", "C9500-48Y4C", "CAT23XXXXXX"),
+        ("cisco_ios_show_version_special_build", "AKBTESTW01", "C9500-40X", "FCW2233FFG3"),
     ],
 )
-def test_upstream_stacks_are_rejected(name: str) -> None:
-    with pytest.raises(NotSupportedError, match="stacks are not supported"):
-        parse_show_version(read(name))
+def test_upstream_stacks_report_the_master(
+    name: str, hostname: str, model: str, serial: str
+) -> None:
+    facts = parse_show_version(read(name))
+    assert (facts.hostname, facts.model, facts.serial_number) == (hostname, model, serial)
+
+
+@pytest.mark.parametrize(("master", "serial"), [(1, "CAT0000A001"), (2, "CAT0000A002")])
+def test_3750_stack_reports_the_master(master: int, serial: str) -> None:
+    # Hand-written 2-member WS-C3750-24TS stacks (D51); members spell their
+    # model with the license suffix, the master line doesn't.
+    text = (STACK / f"show_version_3750_stack_master{master}.raw").read_text()
+    facts = parse_show_version(text)
+    assert (facts.model, facts.serial_number, facts.os_version) == (
+        "WS-C3750-24TS",
+        serial,
+        "12.2(55)SE",
+    )
+
+
+def test_unequal_model_and_serial_counts_are_a_parse_error() -> None:
+    text = SHOW_VERSION_2960X.replace("System serial number            : FOC1234X0AB\r\n", "")
+    text += "Switch 02\r\n---------\r\nModel number                    : WS-C2960X-48FPD-L\r\n"
+    with pytest.raises(ParseError, match="2 models but 1 serial"):
+        parse_show_version(text)
 
 
 def test_all_upstream_samples_are_covered() -> None:

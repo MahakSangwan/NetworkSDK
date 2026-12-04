@@ -6,6 +6,7 @@ from netsdk.core.capabilities import (
     SupportsInventory,
     SupportsIPAddresses,
     SupportsNeighbors,
+    SupportsStackMembers,
     SupportsSwitchports,
     SupportsVLANs,
 )
@@ -34,6 +35,7 @@ from netsdk.core.models import (
     Neighbor,
     NeighborProtocol,
     NetSDKModel,
+    StackMember,
     Switchport,
 )
 from netsdk.core.transports import Transport
@@ -64,11 +66,13 @@ __all__ = [
     "NetSDKModel",
     "NotSupportedError",
     "ParseError",
+    "StackMember",
     "SupportsFacts",
     "SupportsIPAddresses",
     "SupportsInterfaces",
     "SupportsInventory",
     "SupportsNeighbors",
+    "SupportsStackMembers",
     "SupportsSwitchports",
     "SupportsVLANs",
     "Switchport",

@@ -1,0 +1,72 @@
+Cisco IOS Software, C3750 Software (C3750-IPBASEK9-M), Version 12.2(55)SE, RELEASE SOFTWARE (fc2)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2010 by Cisco Systems, Inc.
+Compiled Sat 07-Aug-10 22:45 by prod_rel_team
+Image text-base: 0x01000000, data-base: 0x02F00000
+
+ROM: Bootstrap program is C3750 boot loader
+BOOTLDR: C3750 Boot Loader (C3750-HBOOT-M) Version 12.2(44)SE5, RELEASE SOFTWARE (fc1)
+
+stack1 uptime is 1 year, 12 weeks, 3 days, 4 hours, 5 minutes
+System returned to ROM by power-on
+System restarted at 10:11:12 UTC Mon Mar 1 2025
+System image file is "flash:c3750-ipbasek9-mz.122-55.SE/c3750-ipbasek9-mz.122-55.SE.bin"
+
+
+This product contains cryptographic features and is subject to United
+States and local country laws governing import, export, transfer and
+use. Delivery of Cisco cryptographic products does not imply
+third-party authority to import, export, distribute or use encryption.
+
+cisco WS-C3750-24TS (PowerPC405) processor (revision D0) with 131072K bytes of memory.
+Processor board ID CAT0000A001
+Last reset from power-on
+1 Virtual Ethernet interface
+48 FastEthernet interfaces
+4 Gigabit Ethernet interfaces
+The password-recovery mechanism is enabled.
+
+512K bytes of flash-simulated non-volatile configuration memory.
+Base ethernet MAC Address       : 00:00:5E:00:53:01
+Motherboard assembly number     : 73-9677-10
+Power supply part number        : 341-0034-01
+Motherboard serial number       : CAT0000M001
+Power supply serial number      : DCA0000P001
+Model revision number           : D0
+Motherboard revision number     : A0
+Model number                    : WS-C3750-24TS-S
+System serial number            : CAT0000A001
+Top Assembly Part Number        : 800-25857-02
+Top Assembly Revision Number    : E0
+Version ID                      : V05
+CLEI Code Number                : CNMV100CRE
+Hardware Board Revision Number  : 0x09
+
+
+Switch Ports Model              SW Version            SW Image                 
+------ ----- -----              ----------            ----------               
+*    1 26    WS-C3750-24TS      12.2(55)SE            C3750-IPBASEK9-M         
+     2 26    WS-C3750-24TS      12.2(55)SE            C3750-IPBASEK9-M         
+
+
+Switch 02
+---------
+Switch Uptime                   : 1 year, 12 weeks, 3 days, 3 hours, 58 minutes 
+Base ethernet MAC Address       : 00:00:5E:00:53:02
+Motherboard assembly number     : 73-9677-10
+Power supply part number        : 341-0034-01
+Motherboard serial number       : CAT0000M002
+Power supply serial number      : DCA0000P002
+Model revision number           : D0
+Motherboard revision number     : A0
+Model number                    : WS-C3750-24TS-S
+System serial number            : CAT0000A002
+Top Assembly Part Number        : 800-25857-02
+Top Assembly Revision Number    : E0
+Version ID                      : V05
+CLEI Code Number                : CNMV100CRE
+Hardware Board Revision Number  : 0x09
+
+
+Configuration register is 0xF
+

@@ -13,6 +13,7 @@ from netsdk.core import (
     MacAddress,
     Neighbor,
     NetSDKModel,
+    StackMember,
     Switchport,
 )
 
@@ -114,3 +115,18 @@ class IOSNeighbor(Neighbor):
     native_vlan: int | None = None
     #: CDP only.
     duplex: Duplex | None = None
+
+
+class IOSStackMember(StackMember):
+    """StackMember plus what IOS `show switch` adds. Extras are None when absent."""
+
+    #: Configured priority (`switch N priority P`), 1-15; the highest wins
+    #: the master election.
+    priority: int | None = None
+    #: As printed: "Master"/"Member" (classic IOS), "Active"/"Standby"/"Member".
+    role: str | None = None
+    #: Health flag: the current state is "Ready".
+    ready: bool
+    #: Current state as printed, e.g. "Ready", "Version Mismatch", "Progressing".
+    state: str | None = None
+    mac_address: MacAddress | None = None

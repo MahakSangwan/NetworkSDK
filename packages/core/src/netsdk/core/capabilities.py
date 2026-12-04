@@ -15,6 +15,7 @@ from netsdk.core.models import (
     InventoryItem,
     IPAddress,
     Neighbor,
+    StackMember,
     Switchport,
 )
 
@@ -66,3 +67,10 @@ class SupportsSwitchports(Protocol):
     def get_switchports(self) -> Sequence[Switchport]: ...
 
     def get_switchports_raw(self) -> dict[str, str]: ...
+
+
+@runtime_checkable
+class SupportsStackMembers(Protocol):
+    def get_stack_members(self) -> Sequence[StackMember]: ...
+
+    def get_stack_members_raw(self) -> dict[str, str]: ...

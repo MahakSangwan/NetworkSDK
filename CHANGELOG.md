@@ -4,6 +4,25 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
+## Unreleased
+
+### Added
+
+- **cisco-ios, `get_stack_members()`:** every switch of a stack (NetBox: a
+  virtual chassis member) with its switch number, model, serial number, which
+  one is master, configured priority, role and state as printed, a `ready`
+  flag and its MAC. A standalone stackable switch lists itself as the only
+  member; routers raise `NotSupportedError`. New core model `StackMember` and
+  protocol `SupportsStackMembers`.
+
+### Changed
+
+- **cisco-ios, `get_facts()`:** works on switch stacks instead of raising
+  `NotSupportedError`. Model and serial number are the master's. Member models
+  from `get_stack_members()` are the full product ID (`WS-C3750-24TS-S`);
+  `Facts.model` keeps the shorter spelling `show version` prints for the
+  master (`WS-C3750-24TS`), so match master and member by serial number.
+
 ## 0.1.1 (2026-12-01)
 
 ### Fixed

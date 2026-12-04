@@ -324,6 +324,38 @@ def test_get_inventory(shared: CiscoIOS) -> None:
 
 
 @needs_device
+def test_get_stack_members(shared: CiscoIOS, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="netsdk.cisco.ios.parsers"):
+        try:
+            members = shared.get_stack_members()
+        except NotSupportedError as exc:
+            pytest.skip(f"not a stackable switch: {exc}")
+    # No serial numbers or MACs: this output gets pasted back for review.
+    print(f"\n{len(members)} stack members")
+    print(f"{'no':>2} {'model':<20} {'master':<6} {'role':<8} {'prio':>4} {'ready':<5} state")
+    for m in members:
+        print(
+            f"{m.number:>2} {m.model:<20} {m.master!s:<6} {m.role or '-':<8} "
+            f"{m.priority or '-':>4} {m.ready!s:<5} {m.state or '-'}"
+        )
+    for record in caplog.records:
+        print(f"{record.levelname}: {record.getMessage()}")
+    serials = [m.serial_number for m in members]
+    facts = shared.get_facts()
+    master = [m for m in members if m.master]
+    inventory = {i.serial_number for i in shared.get_inventory()}
+    print(f"members with a MAC: {sum(m.mac_address is not None for m in members)}")
+    print(f"distinct serials: {len(set(serials)) == len(serials)}")
+    is_master = [facts.serial_number] == [m.serial_number for m in master]
+    print(f"facts serial is the master's: {is_master}")
+    # Reported, not asserted: inventory names and spellings vary by platform.
+    print(f"member serials in inventory: {sum(s in inventory for s in serials)} of {len(serials)}")
+    assert len(master) == 1
+    assert facts.serial_number == master[0].serial_number
+    assert len(set(serials)) == len(serials)
+
+
+@needs_device
 def test_get_vtp_status(shared: CiscoIOS, caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
         try:
