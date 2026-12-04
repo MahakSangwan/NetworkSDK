@@ -4,7 +4,7 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
-## Unreleased
+## 0.1.2 (2026-12-04)
 
 ### Added
 
@@ -27,6 +27,20 @@ version.
 
 - **All packages, `__version__`:** read from the installed package. In 0.1.1
   it still said `"0.1.0"`; the version in the package metadata was correct.
+
+### Upgrading
+
+No code changes are needed: `get_facts()` and every existing getter return
+the same values on standalone devices. Move **every** netsdk package to
+`v0.1.2` together, as for 0.1.1:
+
+- uv: change `tag = "v0.1.1"` to `tag = "v0.1.2"` on each netsdk line under
+  `[tool.uv.sources]`, then run
+  `uv lock --upgrade-package netsdk-core --upgrade-package netsdk-cisco-ios --upgrade-package netsdk-cisco-nxos`
+  and `uv sync`.
+- pip: use `TAG=v0.1.2` and run the same install command with `--upgrade`,
+  keeping the `netsdk-core` line. `netsdk-cisco-ios` 0.1.2 needs
+  `netsdk-core` 0.1.2 or newer.
 
 ## 0.1.1 (2026-12-01)
 

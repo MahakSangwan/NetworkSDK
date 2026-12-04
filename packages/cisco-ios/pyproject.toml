@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-cisco-ios"
-version = "0.1.1"
+version = "0.1.2"
 description = "netsdk SDK for Cisco IOS (classic) devices"
 readme = "README.md"
 authors = [
@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "netsdk-core[ssh,genie]>=0.1,<0.2",
+    "netsdk-core[ssh,genie]>=0.1.2,<0.2",  # StackMember (D51)
     # Parser engines (D33), declared even though netsdk-core brings them.
     # Genie is a hard dependency: a getter that works only with an extra
     # installed would surprise users.
