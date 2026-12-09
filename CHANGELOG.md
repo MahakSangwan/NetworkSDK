@@ -4,7 +4,7 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
-## Unreleased
+## 0.1.3 (2026-12-09)
 
 ### Added
 
@@ -14,6 +14,21 @@ version.
   interval, timeout and hold-timeout. `None` when no destination is
   configured. The getter now sends a second command,
   `show vpc peer-keepalive | json`; `get_vpc_status_raw()` returns both.
+
+### Upgrading
+
+No code changes are needed; existing fields are unchanged. Move **every**
+netsdk package to `v0.1.3` together:
+
+- uv: change `tag = "v0.1.2"` to `tag = "v0.1.3"` on each netsdk line under
+  `[tool.uv.sources]`, then run
+  `uv lock --upgrade-package netsdk-core --upgrade-package netsdk-cisco-ios --upgrade-package netsdk-cisco-nxos`
+  and `uv sync`.
+- pip: use `TAG=v0.1.3` and run the same install command with `--upgrade`,
+  keeping the `netsdk-core` line.
+
+The read-only account needs to be allowed `show vpc peer-keepalive` where
+command authorization lists commands one by one.
 
 ## 0.1.2 (2026-12-04)
 
