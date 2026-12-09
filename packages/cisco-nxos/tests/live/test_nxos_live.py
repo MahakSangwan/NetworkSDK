@@ -46,6 +46,7 @@ from netsdk.cisco.nxos.commands import (
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
     SHOW_VPC,
+    SHOW_VPC_PEER_KEEPALIVE,
     SHOW_VTP_STATUS,
 )
 from netsdk.cisco.nxos.parsers import rows, text, vlan_ids
@@ -354,7 +355,7 @@ _ENUM_KEY = re.compile(
     r"|type|flag|layer|role|consist|keepalive|peer.*(stat|link)|reason|fex_?(state|mode)|pinning",
     re.I,
 )
-_NOT_ENUM_KEY = re.compile(r"name|desc|platform|addr|id$|ver(sion)?_?str", re.I)
+_NOT_ENUM_KEY = re.compile(r"name|desc|platform|addr|id$|ver(sion)?_?str|vrf|dest|src|source", re.I)
 _KINDS = [
     ("empty", re.compile(r"")),
     ("number", re.compile(r"\d+")),
@@ -413,6 +414,7 @@ def _walk(
         SHOW_LLDP_NEIGHBORS_DETAIL,
         SHOW_PORT_CHANNEL_SUMMARY,
         SHOW_VPC,
+        SHOW_VPC_PEER_KEEPALIVE,
         SHOW_FEX,
         SHOW_FEX_DETAIL,
     ],
