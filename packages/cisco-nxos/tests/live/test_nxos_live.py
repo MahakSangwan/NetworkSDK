@@ -666,10 +666,23 @@ def test_get_vpc_status(shared: CiscoNXOS) -> None:
         vpc = shared.get_vpc_status()
     except NotSupportedError as exc:
         pytest.skip(f"no vPC: {exc}")
-    # No domain ID: this output gets pasted back for review.
-    shown = vpc.model_dump(exclude={"domain_id", "vpcs", "peer_link"})
+    # No domain ID, keepalive address or VRF: this output gets pasted back.
+    shown = vpc.model_dump(exclude={"domain_id", "vpcs", "peer_link", "peer_keepalive"})
     print("\n" + "\n".join(f"{name}: {value}" for name, value in shown.items()))
     print(f"peer_link: {vpc.peer_link}")
+    keepalive = vpc.peer_keepalive
+    if keepalive is None:
+        print("peer_keepalive: None")
+    else:
+        print(
+            f"peer_keepalive: IPv{keepalive.destination.version} destination, "
+            f"vrf {'set' if keepalive.vrf else '-'}, send {keepalive.send_interface}, "
+            f"receive {keepalive.receive_interface}, interval {keepalive.interval_ms} ms, "
+            f"timeout {keepalive.timeout_s} s, hold-timeout {keepalive.hold_timeout_s} s"
+        )
+        names = {i.name for i in shared.get_interfaces()}
+        used = {keepalive.send_interface, keepalive.receive_interface} - {None}
+        assert used <= names, f"keepalive interfaces not in get_interfaces(): {used - names}"
     up = sum(v.up for v in vpc.vpcs)
     consistent = sum(v.consistent is True for v in vpc.vpcs)
     print(f"{len(vpc.vpcs)} vPCs: {up} up, {consistent} consistent")

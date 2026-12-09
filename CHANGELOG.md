@@ -4,6 +4,17 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
+## Unreleased
+
+### Added
+
+- **cisco-nxos, `get_vpc_status()`:** new `peer_keepalive` field
+  (`NXOSVPCPeerKeepalive`): the peer-keepalive destination address, VRF,
+  the interfaces keepalives are sent and received on, and the configured
+  interval, timeout and hold-timeout. `None` when no destination is
+  configured. The getter now sends a second command,
+  `show vpc peer-keepalive | json`; `get_vpc_status_raw()` returns both.
+
 ## 0.1.2 (2026-12-04)
 
 ### Added

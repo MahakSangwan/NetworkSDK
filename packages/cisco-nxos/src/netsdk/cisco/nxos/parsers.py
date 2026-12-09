@@ -26,6 +26,7 @@ from netsdk.cisco.nxos.commands import (
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
     SHOW_VPC,
+    SHOW_VPC_PEER_KEEPALIVE,
     SHOW_VTP_STATUS,
 )
 from netsdk.cisco.nxos.models import (
@@ -39,6 +40,7 @@ from netsdk.cisco.nxos.models import (
     NXOSPortChannel,
     NXOSPortChannelMember,
     NXOSSwitchport,
+    NXOSVPCPeerKeepalive,
     NXOSVPCPeerLink,
     NXOSVPCStatus,
     NXOSVTPStatus,
@@ -876,7 +878,12 @@ _PORT_STATE = {"1": True, "enabled": True, "up": True, "0": False, "disabled": F
 _CONSISTENCY = {"consistent": True, "inconsistent": False, "not-applicable": None}
 
 
-def parse_show_vpc(output: str, *, wrap_width: int | None = None) -> NXOSVPCStatus:
+def parse_show_vpc(
+    output: str,
+    *,
+    wrap_width: int | None = None,
+    peer_keepalive: NXOSVPCPeerKeepalive | None = None,
+) -> NXOSVPCStatus:
     data = parse_json(SHOW_VPC, output, wrap_width=wrap_width)
     domain = text(data, "vpc-domain-id")
     if domain is None or not domain.isdigit():
@@ -905,10 +912,61 @@ def parse_show_vpc(output: str, *, wrap_width: int | None = None) -> NXOSVPCStat
             auto_recovery=text(data, "vpc-auto-recovery-status"),
             peer_gateway=text(data, "peer-gateway"),
             peer_link=_peer_link(peer_links[0]) if peer_links else None,
+            peer_keepalive=peer_keepalive,
             vpcs=tuple(_vpc(row) for row in rows(data, "TABLE_vpc", "ROW_vpc", SHOW_VPC)),
         )
     except ValidationError as exc:
         raise ParseError(f"unexpected {SHOW_VPC!r} value: {exc}") from exc
+
+
+def parse_show_vpc_peer_keepalive(
+    output: str, *, wrap_width: int | None = None
+) -> NXOSVPCPeerKeepalive | None:
+    """The peer-keepalive link (D52); None when no destination is configured.
+
+    The destination is a list of two identical addresses on 9.3 and 7.3, a
+    single string on 10.5 (live probe, 2026-12-09); entries that differ are a
+    ParseError, so a second address is never dropped. Timers are digit
+    strings on 9.3 and 10.5, integers on 7.3.
+    """
+    data = parse_json(SHOW_VPC_PEER_KEEPALIVE, output, wrap_width=wrap_width)
+    key = "vpc-keepalive-dest"
+    printed = data.get(key)
+    entries = printed if isinstance(printed, list) else [printed]
+    destinations = {value for value in (text({key: entry}, key) for entry in entries) if value}
+    if not destinations:
+        log.info("%r: no peer-keepalive destination configured", SHOW_VPC_PEER_KEEPALIVE)
+        return None
+    if len(destinations) > 1:
+        raise ParseError(
+            f"{SHOW_VPC_PEER_KEEPALIVE!r} lists {len(destinations)} different destinations"
+        )
+    try:
+        destination = ip_address(destinations.pop())
+    except ValueError:
+        # The address itself is left out of the message (pasted back for review).
+        raise ParseError(f"{SHOW_VPC_PEER_KEEPALIVE!r}: {key} is not an IP address") from None
+    try:
+        return NXOSVPCPeerKeepalive(
+            destination=destination,
+            vrf=text(data, "vpc-keepalive-vrf"),
+            send_interface=_local_name(text(data, "vpc-keepalive-send-interface")),
+            receive_interface=_local_name(text(data, "vpc-keepalive-receive-interface")),
+            interval_ms=_keepalive_timer(data, "vpc-keepalive-interval"),
+            timeout_s=_keepalive_timer(data, "vpc-keepalive-timeout"),
+            hold_timeout_s=_keepalive_timer(data, "vpc-keepalive-hold-timeout"),
+        )
+    except ValidationError as exc:
+        raise ParseError(f"unexpected {SHOW_VPC_PEER_KEEPALIVE!r} value: {exc}") from exc
+
+
+def _keepalive_timer(data: dict[str, Any], key: str) -> int | None:
+    value = text(data, key)
+    if value is None:
+        return None
+    if not value.isdigit():
+        raise ParseError(f"{SHOW_VPC_PEER_KEEPALIVE!r}: {key} is {value!r}, not a number")
+    return int(value)
 
 
 def _vpc_required(data: dict[str, Any], key: str) -> str:

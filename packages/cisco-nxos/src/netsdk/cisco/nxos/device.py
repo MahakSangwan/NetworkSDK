@@ -19,6 +19,7 @@ from netsdk.cisco.nxos.commands import (
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
     SHOW_VPC,
+    SHOW_VPC_PEER_KEEPALIVE,
     SHOW_VTP_STATUS,
 )
 from netsdk.cisco.nxos.models import (
@@ -44,6 +45,7 @@ from netsdk.cisco.nxos.parsers import (
     parse_show_port_channel_summary,
     parse_show_vlan_brief,
     parse_show_vpc,
+    parse_show_vpc_peer_keepalive,
     parse_show_vtp_status,
 )
 from netsdk.cisco.nxos.transport import NXOS_TERMINAL_WIDTH, NXOSSSHTransport
@@ -296,17 +298,23 @@ class CiscoNXOS(Device):
         return {SHOW_PORT_CHANNEL_SUMMARY: self.send_command(SHOW_PORT_CHANNEL_SUMMARY)}
 
     def get_vpc_status(self) -> NXOSVPCStatus:
-        """vPC domain, role, peer-link and vPCs, with peer, keepalive and
-        consistency health flags (D47).
+        """vPC domain, role, peer-link, peer-keepalive link and vPCs, with peer,
+        keepalive and consistency health flags (D47, D52).
 
-        Raises NotSupportedError when the switch rejects the command (vPC off).
+        Raises NotSupportedError when the switch rejects `show vpc` (vPC off).
         """
         raw = self.get_vpc_status_raw()
+        width = self.terminal_width
         with self._attributed():
-            return parse_show_vpc(raw[SHOW_VPC], wrap_width=self.terminal_width)
+            keepalive = parse_show_vpc_peer_keepalive(
+                raw[SHOW_VPC_PEER_KEEPALIVE], wrap_width=width
+            )
+            return parse_show_vpc(raw[SHOW_VPC], wrap_width=width, peer_keepalive=keepalive)
 
     def get_vpc_status_raw(self) -> dict[str, str]:
-        return {SHOW_VPC: self._send_if_supported(SHOW_VPC, "vPC is not enabled")}
+        # `show vpc` first: with vPC off, nothing else is sent.
+        vpc = self._send_if_supported(SHOW_VPC, "vPC is not enabled")
+        return {SHOW_VPC: vpc, SHOW_VPC_PEER_KEEPALIVE: self.send_command(SHOW_VPC_PEER_KEEPALIVE)}
 
     def get_fexes(self) -> list[NXOSFEX]:
         """Attached FEXes: ID, model, serial, fabric and host ports, online (D48).

@@ -4,9 +4,15 @@ from typing import Any
 
 import pytest
 
-from netsdk.cisco.nxos import NXOSVPC, CiscoNXOS, NXOSSSHTransport, NXOSVPCPeerLink
-from netsdk.cisco.nxos.commands import SHOW_VPC
-from netsdk.cisco.nxos.parsers import parse_show_vpc
+from netsdk.cisco.nxos import (
+    NXOSVPC,
+    CiscoNXOS,
+    NXOSSSHTransport,
+    NXOSVPCPeerKeepalive,
+    NXOSVPCPeerLink,
+)
+from netsdk.cisco.nxos.commands import SHOW_VPC, SHOW_VPC_PEER_KEEPALIVE
+from netsdk.cisco.nxos.parsers import parse_show_vpc, parse_show_vpc_peer_keepalive
 from netsdk.core import Credentials, NotSupportedError, ParseError
 from netsdk.core.testing import FakeConnection
 
@@ -156,6 +162,106 @@ def test_problems_are_parse_errors(changes: dict[str, Any]) -> None:
         parse_show_vpc(json.dumps(data))
 
 
+#: `show vpc peer-keepalive | json` fields as 9.3 prints them (live layout
+#: probe, 2026-12-09); values invented. 9.3 and 7.3 print the destination
+#: twice in a list, 10.5 once as a string; 7.3 prints the timers as integers.
+KEEPALIVE_93: dict[str, Any] = {
+    "vpc-peer-keepalive-status": "peer-alive",
+    "vpc-peer-keepalive-up-time": "1185110 sec, 22 msec",
+    "vpc-keepalive-send-status": "Success",
+    "vpc-keepalive-lastupdate": "2026.12.09 10:11:12 345 ms",
+    "vpc-keepalive-send-interface": "mgmt0",
+    "vpc-keepalive-send-tstamp": "2026.12.09 10:11:12 345 ms",
+    "vpc-keepalive-receive-status": "Success",
+    "vpc-keepalive-receive-interface": "mgmt0",
+    "vpc-keepalive-receive-tstamp": "2026.12.09 10:11:12 345 ms",
+    "vpc-keepalive-dest": ["192.0.2.2", "192.0.2.2"],
+    "vpc-keepalive-interval": "1000",
+    "vpc-keepalive-timeout": "5",
+    "vpc-keepalive-hold-timeout": "3",
+    "vpc-keepalive-vrf": "management",
+    "vpc-keepalive-tos": "192",
+    "vpc-keepalive-udp-port": "3200",
+}
+KEEPALIVE_105 = KEEPALIVE_93 | {"vpc-keepalive-dest": "192.0.2.2"}
+KEEPALIVE_73 = KEEPALIVE_93 | {
+    "vpc-keepalive-interval": 1000,
+    "vpc-keepalive-timeout": 5,
+    "vpc-keepalive-hold-timeout": 3,
+    "vpc-keepalive-tos": 192,
+    "vpc-keepalive-udp-port": 3200,
+}
+KEEPALIVE_EXPECTED = NXOSVPCPeerKeepalive(
+    destination="192.0.2.2",
+    vrf="management",
+    send_interface="mgmt0",
+    receive_interface="mgmt0",
+    interval_ms=1000,
+    timeout_s=5,
+    hold_timeout_s=3,
+)
+
+
+@pytest.mark.parametrize(
+    "sample", [KEEPALIVE_93, KEEPALIVE_105, KEEPALIVE_73], ids=["9.3", "10.5", "7.3"]
+)
+def test_peer_keepalive_layouts(sample: dict[str, Any]) -> None:
+    assert parse_show_vpc_peer_keepalive(json.dumps(sample)) == KEEPALIVE_EXPECTED
+
+
+def test_peer_keepalive_over_a_front_panel_port_and_ipv6() -> None:
+    sample = KEEPALIVE_105 | {
+        "vpc-keepalive-dest": "2001:db8::2",
+        "vpc-keepalive-vrf": "keepalive",
+        "vpc-keepalive-send-interface": "Eth1/48",
+        "vpc-keepalive-receive-interface": "Vlan3999",
+    }
+    keepalive = parse_show_vpc_peer_keepalive(json.dumps(sample))
+    assert keepalive is not None
+    assert (str(keepalive.destination), keepalive.send_interface, keepalive.receive_interface) == (
+        "2001:db8::2",
+        "Ethernet1/48",
+        "Vlan3999",
+    )
+
+
+def test_peer_keepalive_is_attached_to_the_vpc_status() -> None:
+    keepalive = parse_show_vpc_peer_keepalive(json.dumps(KEEPALIVE_93))
+    vpc = parse_show_vpc(json.dumps(VPC_93), peer_keepalive=keepalive)
+    assert vpc.peer_keepalive == KEEPALIVE_EXPECTED
+    assert parse_show_vpc(json.dumps(VPC_93)).peer_keepalive is None
+
+
+@pytest.mark.parametrize("dest", [None, "", []], ids=["missing", "empty", "empty-list"])
+def test_no_peer_keepalive_destination_is_none(dest: Any) -> None:
+    sample = {k: v for k, v in KEEPALIVE_93.items() if k != "vpc-keepalive-dest"}
+    if dest is not None:
+        sample["vpc-keepalive-dest"] = dest
+    assert parse_show_vpc_peer_keepalive(json.dumps(sample)) is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"vpc-keepalive-dest": ["192.0.2.2", "192.0.2.3"]}, "2 different destinations"),
+        ({"vpc-keepalive-dest": "peer-sw"}, "not an IP address"),
+        ({"vpc-keepalive-interval": "fast"}, "not a number"),
+        ({"vpc-keepalive-timeout": "0"}, "unexpected"),
+    ],
+)
+def test_peer_keepalive_problems_are_parse_errors(changes: dict[str, Any], match: str) -> None:
+    with pytest.raises(ParseError, match=match):
+        parse_show_vpc_peer_keepalive(json.dumps(KEEPALIVE_93 | changes))
+
+
+def test_peer_keepalive_error_does_not_print_the_address() -> None:
+    with pytest.raises(ParseError) as excinfo:
+        parse_show_vpc_peer_keepalive(
+            json.dumps(KEEPALIVE_93 | {"vpc-keepalive-dest": "10.9.8.7x"})
+        )
+    assert "10.9.8.7" not in str(excinfo.value)
+
+
 class FastNXOSTransport(NXOSSSHTransport):
     prompt_wait = 0.2
     exit_wait = 0.2
@@ -168,25 +274,36 @@ def make_device(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, conn: FakeConne
     return CiscoNXOS("sw1.example", CREDS, timeout=1.0, session_log_dir=tmp_path)
 
 
-def switch(reply: str) -> FakeConnection:
+def switch(reply: str | dict[str, str]) -> FakeConnection:
     def responder(data: str) -> list[str]:
         command = data.rstrip("\n")
         if command == "exit":
             conn.remote_conn.closed = True
             return ["exit\r\n"]
-        return [f"{command}\r\n", reply, "sw1# "]
+        text = reply if isinstance(reply, str) else reply[command]
+        return [f"{command}\r\n", text, "sw1# "]
 
     conn = FakeConnection(responder, ["sw1# "])
     return conn
 
 
-def test_get_vpc_status_sends_only_show_vpc(
+def test_get_vpc_status_sends_show_vpc_then_peer_keepalive(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    conn = switch(json.dumps(VPC_93) + "\r\n")
+    conn = switch(
+        {
+            SHOW_VPC: json.dumps(VPC_93) + "\r\n",
+            SHOW_VPC_PEER_KEEPALIVE: json.dumps(KEEPALIVE_93) + "\r\n",
+        }
+    )
     with make_device(monkeypatch, tmp_path, conn) as device:
-        assert device.get_vpc_status().domain_id == 10
-    assert conn.writes == [f"{SHOW_VPC}\n", "exit\n"]
+        vpc = device.get_vpc_status()
+        raw = device.get_vpc_status_raw()
+    assert vpc.domain_id == 10
+    assert vpc.peer_keepalive == KEEPALIVE_EXPECTED
+    assert list(raw) == [SHOW_VPC, SHOW_VPC_PEER_KEEPALIVE]
+    sent = [f"{SHOW_VPC}\n", f"{SHOW_VPC_PEER_KEEPALIVE}\n"]
+    assert conn.writes == [*sent, *sent, "exit\n"]
 
 
 def test_vpc_off_is_not_supported(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -196,3 +313,4 @@ def test_vpc_off_is_not_supported(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
         pytest.raises(NotSupportedError, match="vPC"),
     ):
         device.get_vpc_status()
+    assert conn.writes == [f"{SHOW_VPC}\n", "exit\n"]

@@ -170,6 +170,27 @@ class NXOSVPCPeerLink(NetSDKModel):
     up: bool
 
 
+class NXOSVPCPeerKeepalive(NetSDKModel):
+    """The vPC peer-keepalive link from `show vpc peer-keepalive` (D52).
+
+    Configuration plus the interfaces keepalives currently use; the status
+    is `NXOSVPCStatus.keepalive_alive`. NX-OS prints no source address.
+    """
+
+    #: Configured peer address (`peer-keepalive destination`).
+    destination: IPv4Address | IPv6Address
+    #: As printed, e.g. "management".
+    vrf: str | None = None
+    #: Full names, joining `Interface.name`: where keepalives leave and arrive
+    #: now (follows routing, not only configuration).
+    send_interface: str | None = None
+    receive_interface: str | None = None
+    #: Configured timers: interval in milliseconds, timeouts in seconds.
+    interval_ms: int | None = Field(default=None, gt=0)
+    timeout_s: int | None = Field(default=None, gt=0)
+    hold_timeout_s: int | None = Field(default=None, gt=0)
+
+
 class NXOSVPCStatus(NetSDKModel):
     """vPC domain from NX-OS `show vpc` (D47): configuration plus health flags.
 
@@ -200,6 +221,8 @@ class NXOSVPCStatus(NetSDKModel):
     #: As printed: a number or a word, depending on the release.
     peer_gateway: str | None = None
     peer_link: NXOSVPCPeerLink | None = None
+    #: None when no peer-keepalive destination is configured.
+    peer_keepalive: NXOSVPCPeerKeepalive | None = None
     vpcs: tuple[NXOSVPC, ...] = ()
 
 
