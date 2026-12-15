@@ -14,7 +14,8 @@ version.
   name, virtual MAC and state, with an `active` flag. New core model
   `FHRPGroup` (NetBox: FHRP group). Virtual IPs have no prefix length; take
   it from the interface's own address. The authentication key is never
-  returned: `get_hsrp_groups_raw()` replaces it with `<redacted>`. Session
+  returned: `get_hsrp_groups_raw()` replaces each of its characters with
+  `*` (so its length shows, not its content). Session
   logs still contain it as the switch printed it, so keep them private.
 
 ## 0.1.3 (2026-12-09)

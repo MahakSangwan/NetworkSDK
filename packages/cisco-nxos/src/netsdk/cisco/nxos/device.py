@@ -36,6 +36,7 @@ from netsdk.cisco.nxos.models import (
     NXOSVTPStatus,
 )
 from netsdk.cisco.nxos.parsers import (
+    check_hsrp_redacted,
     parse_facts,
     parse_show_cdp_neighbors_detail,
     parse_show_fex_detail,
@@ -332,10 +333,14 @@ class CiscoNXOS(Device):
             return parse_show_hsrp_all(raw[SHOW_HSRP_ALL], wrap_width=self.terminal_width)
 
     def get_hsrp_groups_raw(self) -> dict[str, str]:
-        """Raw output with each authentication key replaced by "<redacted>"
-        (the session log still holds it as printed, D53)."""
+        """Raw output with every character of each authentication key replaced
+        by "*" (the session log still holds it as printed, D53)."""
         output = self._send_if_supported(SHOW_HSRP_ALL, "HSRP is not enabled")
-        return {SHOW_HSRP_ALL: redact_hsrp(output)}
+        redacted = redact_hsrp(output)
+        with self._attributed():
+            # Never hand out a key the pattern missed (D53).
+            check_hsrp_redacted(redacted, wrap_width=self.terminal_width)
+        return {SHOW_HSRP_ALL: redacted}
 
     def get_fexes(self) -> list[NXOSFEX]:
         """Attached FEXes: ID, model, serial, fabric and host ports, online (D48).

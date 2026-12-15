@@ -7,8 +7,9 @@ import pytest
 
 from netsdk.cisco.nxos import CiscoNXOS, NXOSHSRPGroup, NXOSSSHTransport
 from netsdk.cisco.nxos.commands import SHOW_HSRP_ALL
-from netsdk.cisco.nxos.parsers import parse_show_hsrp_all, redact_hsrp
+from netsdk.cisco.nxos.parsers import check_hsrp_redacted, parse_show_hsrp_all, redact_hsrp
 from netsdk.core import Credentials, FHRPGroup, NotSupportedError, ParseError
+from netsdk.core.parsing import parse_json
 from netsdk.core.testing import FakeConnection
 
 CREDS = Credentials(username="ro", password="pw")
@@ -217,36 +218,97 @@ def test_unredacted_key_is_a_parse_error() -> None:
         parse_show_hsrp_all(output(group_105("Vlan10", 10, "192.0.2.1")))
 
 
+def masked_keys(redacted: str, wrap_width: int | None = None) -> list[Any]:
+    data = parse_json(SHOW_HSRP_ALL, redacted, wrap_width=wrap_width)
+    return [r.get("sh_authentication_data") for r in data["TABLE_grp_detail"]["ROW_grp_detail"]]
+
+
 @pytest.mark.parametrize(
     "key",
     ["cisco", 'se"cr\\et', "with spaces and , : { }", ""],
     ids=["plain", "escaped", "punctuation", "empty"],
 )
-def test_redaction_replaces_every_key(key: str) -> None:
+def test_redaction_masks_every_key(key: str) -> None:
     rows = [
         group_105(f"Vlan{n}", n, f"192.0.2.{n}") | {"sh_authentication_data": key} for n in (1, 2)
     ]
     redacted = redact_hsrp(output(*rows))
-    assert redacted.count('"sh_authentication_data": "<redacted>"') == 2
+    printed_length = len(json.dumps(key)) - 2  # escapes count as printed
+    assert masked_keys(redacted) == ["*" * printed_length] * 2
     if key:
         assert json.dumps(key) not in redacted
     assert len(parse_show_hsrp_all(redacted)) == 2
 
 
-def test_redaction_survives_line_wraps() -> None:
-    # NX-OS hard-wraps JSON at the terminal width, also inside a key name or
-    # a string (D38, D42): the field must be found either way.
-    text = output(group_105("Vlan10", 10, "192.0.2.1") | {"sh_authentication_data": "abcdef"})
-    wrapped = text.replace("sh_authentica", "sh_authentica\r\n").replace("abc", "abc\r\n")
-    redacted = redact_hsrp(wrapped)
-    assert "abc" not in redacted
-    assert "def" not in redacted.split("sh_authentic")[1][:60]
+def wrap(text: str, width: int) -> str:
+    """One-line JSON hard-wrapped at the terminal width, as NX-OS prints it."""
+    return "\n".join(text[i : i + width] for i in range(0, len(text), width)) + "\n"
+
+
+@pytest.mark.parametrize("width", [80, 200, 255])
+# Keys that occur nowhere else in the output.
+@pytest.mark.parametrize("key", ["Zx9", "Q", "QQ-a-much-longer-authentication-key-QQ"])
+def test_redaction_keeps_terminal_wraps_readable(width: int, key: str) -> None:
+    # Live 2026-12-15: replacing keys with "<redacted>" changed the length of
+    # their line, so the next wrap on it read as damage ("field name broken
+    # across lines"). The mask keeps every line's length. Many rows, so wraps
+    # fall inside key names, keys and other values.
+    rows = [
+        group_105(f"Vlan{n}", n, f"192.0.2.{n}") | {"sh_authentication_data": key * (n % 3 + 1)}
+        for n in range(1, 25)
+    ]
+    printed = wrap(output(*rows), width)
+    redacted = redact_hsrp(printed)
+    assert [len(line) for line in redacted.split("\n")] == [
+        len(line) for line in printed.split("\n")
+    ]
+    assert key not in redacted.replace("\n", "")
+    groups = parse_show_hsrp_all(redacted, wrap_width=width)
+    assert [g.interface for g in groups] == [f"Vlan{n}" for n in range(1, 25)]
+    assert all(set(k) == {"*"} for k in masked_keys(redacted, width))
+
+
+SECRET = 'Zq\\"x9'  # printed as Zq\\\"x9: an escaped quote inside the key
+
+
+def test_redaction_finds_the_key_wherever_a_line_breaks() -> None:
+    # A break at every position of the field: in the name, next to its
+    # quotes, around the colon, in the value, right after the backslash.
+    text = output(group_105("Vlan10", 10, "192.0.2.1") | {"sh_authentication_data": SECRET})
+    start = text.index('"sh_authentication_data"')
+    end = text.index('"', text.index(": ", start) + 3 + len(json.dumps(SECRET)) - 2) + 1
+    for position in range(start, end + 1):
+        broken = text[:position] + "\n" + text[position:]
+        redacted = redact_hsrp(broken)
+        assert len(redacted) == len(broken), position
+        assert "Zq" not in redacted, position
+        assert "x9" not in redacted, position
+
+
+def test_every_terminal_width() -> None:
+    rows = [
+        group_105(f"Vlan{n}", n, f"192.0.2.{n}") | {"sh_authentication_data": SECRET * (n % 4)}
+        for n in range(1, 13)
+    ]
+    text = output(*rows)
+    for width in range(60, 256):
+        redacted = redact_hsrp(wrap(text, width))
+        assert "Zq" not in redacted, width
+        check_hsrp_redacted(redacted, wrap_width=width)
+        assert len(parse_show_hsrp_all(redacted, wrap_width=width)) == 12, width
+
+
+def test_check_rejects_an_unmasked_key() -> None:
+    text = output(group_105("Vlan10", 10, "192.0.2.1"))
+    with pytest.raises(ParseError, match="not redacted"):
+        check_hsrp_redacted(text)
+    check_hsrp_redacted(redact_hsrp(text))
+    check_hsrp_redacted("")
 
 
 def test_redaction_leaves_everything_else_as_printed() -> None:
     text = output(group_105("Vlan10", 10, "192.0.2.1"))
-    redacted = redact_hsrp(text)
-    assert redacted.replace('"<redacted>"', '"cisco"') == text
+    assert redact_hsrp(text).replace('"*****"', '"cisco"') == text
 
 
 # -- device ----------------------------------------------------------------
@@ -288,7 +350,7 @@ def test_get_hsrp_groups_sends_only_show_hsrp_all_and_redacts_raw(
     assert (group.interface, group.group_id, group.active) == ("Vlan10", 10, True)
     assert list(raw) == [SHOW_HSRP_ALL]
     assert secret not in raw[SHOW_HSRP_ALL]
-    assert '"sh_authentication_data": "<redacted>"' in raw[SHOW_HSRP_ALL]
+    assert f'"sh_authentication_data": "{"*" * len(secret)}"' in raw[SHOW_HSRP_ALL]
     assert conn.writes == [f"{SHOW_HSRP_ALL}\n", f"{SHOW_HSRP_ALL}\n", "exit\n"]
 
 

@@ -1086,12 +1086,21 @@ def parse_show_fex_detail(output: str, *, wrap_width: int | None = None) -> list
 #: Holds the authentication key in clear text: never read, and redacted from
 #: the raw output.
 _HSRP_SECRET = "sh_authentication_data"
-_HSRP_REDACTED = "<redacted>"
-#: The key name with an optional line break between any two characters, and
-#: its string value (which may hold breaks too): NX-OS hard-wraps JSON at the
-#: terminal width (D38, D42), possibly inside the key name.
+_HSRP_MASK = "*"
+#: NX-OS hard-wraps JSON at the terminal width (D38, D42), so a line break
+#: can fall anywhere: at every position of the field name (also next to its
+#: quotes), around the colon, inside the value and right after an escape's
+#: backslash. Live 2026-12-15: a break before the name's closing quote.
+_BREAK = r"(?:\r?\n)?"
 _HSRP_SECRET_FIELD = re.compile(
-    '"' + r"(?:\r?\n)?".join(re.escape(c) for c in _HSRP_SECRET) + r'"\s*:\s*"(?:[^"\\]|\\.)*"'
+    '("'
+    + _BREAK
+    + _BREAK.join(re.escape(c) for c in _HSRP_SECRET)
+    + _BREAK
+    + r'"\s*:\s*")((?:[^"\\]|\\'
+    + _BREAK
+    + r'.)*)"',
+    re.DOTALL,
 )
 #: Every field seen in the live probes (9.3, 10.5, 7.3(11)N1(1), 2026-12-15).
 #: The ones not read are operational (peer addresses and priorities, timers,
@@ -1141,16 +1150,45 @@ _HSRP_TIMER_MS = {"sec": 1000, "msec": 1}
 
 
 def redact_hsrp(output: str) -> str:
-    """`show hsrp all | json` with every authentication key replaced by
-    "<redacted>"; everything else is left as printed."""
-    return _HSRP_SECRET_FIELD.sub(f'"{_HSRP_SECRET}": "{_HSRP_REDACTED}"', output)
+    """`show hsrp all | json` with every character of each authentication key
+    replaced by "*"; everything else is left as printed.
+
+    The mask keeps the key's length and its line breaks: parse_json joins a
+    terminal wrap only on a line exactly the terminal width long (D38, D42),
+    so a replacement of another length would make every later wrap on that
+    line look like damage. The raw output shows each key's length, not its
+    characters.
+    """
+
+    def mask(match: re.Match[str]) -> str:
+        hidden = re.sub(r"[^\r\n]", _HSRP_MASK, match.group(2))
+        return f'{match.group(1)}{hidden}"'
+
+    return _HSRP_SECRET_FIELD.sub(mask, output)
+
+
+def check_hsrp_redacted(output: str, *, wrap_width: int | None = None) -> None:
+    """Raise ParseError unless every authentication key in redacted output
+    reads back as all "*" (or unreadable, D38): a line break where the
+    redaction pattern didn't expect one fails here instead of leaking."""
+    if not output.strip():
+        return
+    data = parse_json(SHOW_HSRP_ALL, output, wrap_width=wrap_width)
+    for row in rows(data, "TABLE_grp_detail", "ROW_grp_detail", SHOW_HSRP_ALL):
+        _check_masked(row)
+
+
+def _check_masked(row: dict[str, Any]) -> None:
+    secret = row.get(_HSRP_SECRET, "")
+    if not isinstance(secret, Damaged) and set(str(secret)) - {_HSRP_MASK}:
+        raise ParseError(f"{SHOW_HSRP_ALL!r}: an authentication key was not redacted")
 
 
 def parse_show_hsrp_all(output: str, *, wrap_width: int | None = None) -> list[NXOSHSRPGroup]:
     """Every configured HSRP group, Disabled ones included; none gives none.
 
-    Read from redacted output: a key that is still there means the redaction
-    missed it, which is a ParseError rather than a key passed on.
+    Read from redacted output (redact_hsrp): a key that is not all "*" means
+    the redaction missed it, which is a ParseError rather than a key passed on.
     """
     if not output.strip():
         return []
@@ -1165,8 +1203,7 @@ def parse_show_hsrp_all(output: str, *, wrap_width: int | None = None) -> list[N
 
 
 def _hsrp_group(row: dict[str, Any]) -> NXOSHSRPGroup:
-    if row.get(_HSRP_SECRET, _HSRP_REDACTED) != _HSRP_REDACTED:
-        raise ParseError(f"{SHOW_HSRP_ALL!r}: an authentication key was not redacted")
+    _check_masked(row)
     interface = _local_name(text(row, "sh_if_index"))
     group = text(row, "sh_group_num")
     if not interface or group is None or not group.isdigit():

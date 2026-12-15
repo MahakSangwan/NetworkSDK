@@ -766,11 +766,17 @@ def test_get_hsrp_groups(shared: CiscoNXOS, caplog: pytest.LogCaptureFixture) ->
     inside = sum(any(v in net for net in subnets[name]) for name, v in vips)
     print(f"virtual IPs inside an address of their interface: {inside} of {len(vips)}")
 
+    # Read back through parse_json: the raw text is wrapped at the terminal
+    # width, so a field name can be split across lines.
     raw = shared.get_hsrp_groups_raw()[SHOW_HSRP_ALL]
-    fields = raw.count('"sh_authentication_data"')
-    redacted = raw.count('"sh_authentication_data": "<redacted>"')
-    print(f"raw authentication fields redacted: {redacted} of {fields}")
-    assert redacted == fields == len(groups)
+    data = parse_json(SHOW_HSRP_ALL, raw, wrap_width=shared.terminal_width)
+    keys = [
+        r.get("sh_authentication_data")
+        for r in rows(data, "TABLE_grp_detail", "ROW_grp_detail", SHOW_HSRP_ALL)
+    ]
+    masked = sum(isinstance(k, str) and set(k) <= {"*"} for k in keys)
+    print(f"raw authentication keys masked: {masked} of {len(keys)}")
+    assert masked == len(keys) == len(groups)
 
 
 @needs_device
