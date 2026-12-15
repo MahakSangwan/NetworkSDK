@@ -10,6 +10,7 @@ from typing import ClassVar
 from netsdk.cisco.nxos.commands import (
     SHOW_CDP_NEIGHBORS_DETAIL,
     SHOW_FEX_DETAIL,
+    SHOW_HSRP_ALL,
     SHOW_INTERFACE,
     SHOW_INTERFACE_SWITCHPORT,
     SHOW_INVENTORY,
@@ -26,6 +27,7 @@ from netsdk.cisco.nxos.models import (
     NXOSFEX,
     NXOSVLAN,
     NXOSFacts,
+    NXOSHSRPGroup,
     NXOSInterface,
     NXOSNeighbor,
     NXOSPortChannel,
@@ -37,6 +39,7 @@ from netsdk.cisco.nxos.parsers import (
     parse_facts,
     parse_show_cdp_neighbors_detail,
     parse_show_fex_detail,
+    parse_show_hsrp_all,
     parse_show_interface,
     parse_show_interface_switchport,
     parse_show_inventory,
@@ -47,6 +50,7 @@ from netsdk.cisco.nxos.parsers import (
     parse_show_vpc,
     parse_show_vpc_peer_keepalive,
     parse_show_vtp_status,
+    redact_hsrp,
 )
 from netsdk.cisco.nxos.transport import NXOS_TERMINAL_WIDTH, NXOSSSHTransport
 from netsdk.core import (
@@ -315,6 +319,23 @@ class CiscoNXOS(Device):
         # `show vpc` first: with vPC off, nothing else is sent.
         vpc = self._send_if_supported(SHOW_VPC, "vPC is not enabled")
         return {SHOW_VPC: vpc, SHOW_VPC_PEER_KEEPALIVE: self.send_command(SHOW_VPC_PEER_KEEPALIVE)}
+
+    def get_hsrp_groups(self) -> list[NXOSHSRPGroup]:
+        """Every configured HSRP group per interface: virtual IP, priority,
+        preempt, timers, authentication type and state (D53).
+
+        Never the authentication key. Raises NotSupportedError when the
+        switch rejects the command (`feature hsrp` off).
+        """
+        raw = self.get_hsrp_groups_raw()
+        with self._attributed():
+            return parse_show_hsrp_all(raw[SHOW_HSRP_ALL], wrap_width=self.terminal_width)
+
+    def get_hsrp_groups_raw(self) -> dict[str, str]:
+        """Raw output with each authentication key replaced by "<redacted>"
+        (the session log still holds it as printed, D53)."""
+        output = self._send_if_supported(SHOW_HSRP_ALL, "HSRP is not enabled")
+        return {SHOW_HSRP_ALL: redact_hsrp(output)}
 
     def get_fexes(self) -> list[NXOSFEX]:
         """Attached FEXes: ID, model, serial, fabric and host ports, online (D48).

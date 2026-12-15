@@ -206,3 +206,29 @@ class StackMember(NetSDKModel):
     #: The member that runs the stack (IOS "Master" or "Active"); `Facts`
     #: describes this one. Moves to another member on failover.
     master: bool
+
+
+FHRPProtocol = Literal["hsrp", "vrrp", "glbp"]
+
+
+class FHRPGroup(NetSDKModel):
+    """One first-hop redundancy group on one interface (NetBox: an FHRP group
+    and its assignment).
+
+    Vendors expose it under their own name (`get_hsrp_groups()` on Cisco).
+    Virtual addresses carry no prefix length: devices don't print one, and
+    it is never assumed (D30); take it from the interface's own address.
+    """
+
+    protocol: FHRPProtocol
+    #: Full name, joining `Interface.name`.
+    interface: str = Field(min_length=1)
+    group_id: int = Field(ge=0)
+    #: Primary first. Empty when none is configured or learned yet.
+    virtual_addresses: tuple[IPv4Address | IPv6Address, ...] = ()
+    #: Configured priority (not lowered by tracking).
+    priority: int | None = Field(default=None, ge=0, le=255)
+    preempt: bool | None = None
+    #: Health flag: this device forwards for the group (HSRP Active, VRRP
+    #: Master). Moves on failover.
+    active: bool

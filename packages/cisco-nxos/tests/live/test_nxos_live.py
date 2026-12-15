@@ -36,9 +36,7 @@ from netsdk.cisco.nxos.commands import (
     SHOW_CDP_NEIGHBORS_DETAIL,
     SHOW_FEX,
     SHOW_FEX_DETAIL,
-    SHOW_HSRP,
     SHOW_HSRP_ALL,
-    SHOW_HSRP_DETAIL,
     SHOW_INTERFACE,
     SHOW_INTERFACE_SWITCHPORT,
     SHOW_INTERFACE_TRUNK,
@@ -437,8 +435,6 @@ def _walk(
         SHOW_PORT_CHANNEL_SUMMARY,
         SHOW_VPC,
         SHOW_VPC_PEER_KEEPALIVE,
-        SHOW_HSRP,
-        SHOW_HSRP_DETAIL,
         SHOW_HSRP_ALL,
         SHOW_FEX,
         SHOW_FEX_DETAIL,
@@ -729,6 +725,52 @@ def test_get_vpc_status(shared: CiscoNXOS) -> None:
     )
     unknown = sorted(names - channels)
     assert not unknown, f"vPC port-channels that get_port_channels() doesn't list: {unknown}"
+
+
+@needs_device
+def test_get_hsrp_groups(shared: CiscoNXOS, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        try:
+            groups = shared.get_hsrp_groups()
+        except NotSupportedError as exc:
+            pytest.skip(f"no HSRP: {exc}")
+    # No addresses, names or keys: this output gets pasted back for review.
+    print(f"\n{len(groups)} HSRP groups")
+    summary: list[tuple[str, list[Any]]] = [
+        ("state", [g.state for g in groups]),
+        ("active", [g.active for g in groups]),
+        ("version", [g.version for g in groups]),
+        ("preempt", [g.preempt for g in groups]),
+        ("authentication", [g.authentication for g in groups]),
+        ("hello/hold ms", [(g.hello_ms, g.hold_ms) for g in groups]),
+        ("virtual IPs", [len(g.virtual_addresses) for g in groups]),
+        ("vip origin", [g.virtual_address_origin for g in groups]),
+        ("name origin", [g.name_origin for g in groups]),
+        ("vmac origin", [g.virtual_mac_origin for g in groups]),
+        ("priority lowered", [g.current_priority != g.priority for g in groups]),
+    ]
+    for label, values in summary:
+        print(f"  {label}: {dict(Counter(values).most_common())}")
+    for record in caplog.records:
+        print(f"WARNING: {record.getMessage()}")
+
+    names = {i.name for i in shared.get_interfaces()}
+    missing = sorted({g.interface for g in groups} - names)
+    assert not missing, f"HSRP interfaces not in get_interfaces(): {missing}"
+    # Reported, not asserted: NetBox takes a virtual IP's prefix from the
+    # interface's own address, so each should fall inside one of them.
+    subnets: defaultdict[str, list[Any]] = defaultdict(list)
+    for address in shared.get_ip_addresses():
+        subnets[address.interface].append(address.address.network)
+    vips = [(g.interface, v) for g in groups for v in g.virtual_addresses]
+    inside = sum(any(v in net for net in subnets[name]) for name, v in vips)
+    print(f"virtual IPs inside an address of their interface: {inside} of {len(vips)}")
+
+    raw = shared.get_hsrp_groups_raw()[SHOW_HSRP_ALL]
+    fields = raw.count('"sh_authentication_data"')
+    redacted = raw.count('"sh_authentication_data": "<redacted>"')
+    print(f"raw authentication fields redacted: {redacted} of {fields}")
+    assert redacted == fields == len(groups)
 
 
 @needs_device

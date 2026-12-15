@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from netsdk.cisco.nxos.commands import (
     SHOW_CDP_NEIGHBORS_DETAIL,
     SHOW_FEX_DETAIL,
+    SHOW_HSRP_ALL,
     SHOW_INTERFACE,
     SHOW_INTERFACE_SWITCHPORT,
     SHOW_INVENTORY,
@@ -35,6 +36,7 @@ from netsdk.cisco.nxos.models import (
     NXOSVPC,
     NXOSFacts,
     NXOSFEXFabricPort,
+    NXOSHSRPGroup,
     NXOSInterface,
     NXOSNeighbor,
     NXOSPortChannel,
@@ -1077,3 +1079,156 @@ def parse_show_fex_detail(output: str, *, wrap_width: int | None = None) -> list
                 f"unexpected {SHOW_FEX_DETAIL!r} value for FEX {fex_id}: {exc}"
             ) from exc
     return fexes
+
+
+# -- HSRP (show hsrp all, D53) ------------------------------------------------
+
+#: Holds the authentication key in clear text: never read, and redacted from
+#: the raw output.
+_HSRP_SECRET = "sh_authentication_data"
+_HSRP_REDACTED = "<redacted>"
+#: The key name with an optional line break between any two characters, and
+#: its string value (which may hold breaks too): NX-OS hard-wraps JSON at the
+#: terminal width (D38, D42), possibly inside the key name.
+_HSRP_SECRET_FIELD = re.compile(
+    '"' + r"(?:\r?\n)?".join(re.escape(c) for c in _HSRP_SECRET) + r'"\s*:\s*"(?:[^"\\]|\\.)*"'
+)
+#: Every field seen in the live probes (9.3, 10.5, 7.3(11)N1(1), 2026-12-15).
+#: The ones not read are operational (peer addresses and priorities, timers,
+#: state-change counters, vPC forwarding thresholds) or the key.
+_HSRP_KNOWN = frozenset(
+    {
+        "sh_active_hello",
+        "sh_active_router_addr",
+        "sh_active_router_prio",
+        "sh_active_router_timer",
+        _HSRP_SECRET,
+        "sh_authentication_type",
+        "sh_can_forward",
+        "sh_cfg_prio",
+        "sh_cur_hello",
+        "sh_cur_hello_attr",
+        "sh_cur_hold",
+        "sh_cur_hold_attr",
+        "sh_fwd_lower_threshold",
+        "sh_fwd_upper_threshold",
+        "sh_group_num",
+        "sh_group_state",
+        "sh_group_type",
+        "sh_group_version",
+        "sh_if_index",
+        "sh_ip_redund_name",
+        "sh_ip_redund_name_attr",
+        "sh_last_state_change",
+        "sh_last_total_state_change",
+        "sh_num_of_state_changes",
+        "sh_num_of_total_state_changes",
+        "sh_num_track_obj",
+        "sh_preempt",
+        "sh_prio",
+        "sh_standby_router_addr",
+        "sh_standby_router_prio",
+        "sh_state_reason",
+        "sh_vip",
+        "sh_vip_attr",
+        "sh_vmac",
+        "sh_vmac_attr",
+    }
+)
+_HSRP_ENABLED = {"enabled": True, "disabled": False}
+_HSRP_VERSIONS = {"v1": 1, "v2": 2}
+_HSRP_TIMER_MS = {"sec": 1000, "msec": 1}
+
+
+def redact_hsrp(output: str) -> str:
+    """`show hsrp all | json` with every authentication key replaced by
+    "<redacted>"; everything else is left as printed."""
+    return _HSRP_SECRET_FIELD.sub(f'"{_HSRP_SECRET}": "{_HSRP_REDACTED}"', output)
+
+
+def parse_show_hsrp_all(output: str, *, wrap_width: int | None = None) -> list[NXOSHSRPGroup]:
+    """Every configured HSRP group, Disabled ones included; none gives none.
+
+    Read from redacted output: a key that is still there means the redaction
+    missed it, which is a ParseError rather than a key passed on.
+    """
+    if not output.strip():
+        return []
+    data = parse_json(SHOW_HSRP_ALL, output, wrap_width=wrap_width)
+    records = rows(data, "TABLE_grp_detail", "ROW_grp_detail", SHOW_HSRP_ALL)
+    unknown = sorted({key for record in records for key in record} - _HSRP_KNOWN)
+    if unknown:
+        # Names only: a field we don't read yet (secondary addresses,
+        # tracking, preempt delay, ...) should show up, not be dropped quietly.
+        log.warning("%r: fields not read: %s", SHOW_HSRP_ALL, ", ".join(unknown))
+    return [_hsrp_group(record) for record in records]
+
+
+def _hsrp_group(row: dict[str, Any]) -> NXOSHSRPGroup:
+    if row.get(_HSRP_SECRET, _HSRP_REDACTED) != _HSRP_REDACTED:
+        raise ParseError(f"{SHOW_HSRP_ALL!r}: an authentication key was not redacted")
+    interface = _local_name(text(row, "sh_if_index"))
+    group = text(row, "sh_group_num")
+    if not interface or group is None or not group.isdigit():
+        raise ParseError(f"{SHOW_HSRP_ALL!r} has a group without an interface or number")
+    where = f"{interface} group {group}"
+    state = text(row, "sh_group_state")
+    vip = text(row, "sh_vip")
+    try:
+        addresses = (ip_address(vip),) if vip else ()
+    except ValueError:
+        # The value is left out of the message (pasted back for review).
+        raise ParseError(
+            f"{SHOW_HSRP_ALL!r}: {where} has a virtual IP that is not an address"
+        ) from None
+    try:
+        return NXOSHSRPGroup(
+            interface=interface,
+            group_id=int(group),
+            virtual_addresses=addresses,
+            priority=_hsrp_number(row, "sh_cfg_prio", where),
+            preempt=_hsrp_word(row, "sh_preempt", _HSRP_ENABLED, where),
+            active=state == "Active",
+            version=_hsrp_word(row, "sh_group_version", _HSRP_VERSIONS, where),
+            state=state,
+            state_reason=text(row, "sh_state_reason"),
+            current_priority=_hsrp_number(row, "sh_prio", where),
+            hello_ms=_hsrp_timer(row, "sh_cur_hello", where),
+            hold_ms=_hsrp_timer(row, "sh_cur_hold", where),
+            authentication=text(row, "sh_authentication_type"),
+            virtual_address_origin=text(row, "sh_vip_attr"),
+            name=text(row, "sh_ip_redund_name"),
+            name_origin=text(row, "sh_ip_redund_name_attr"),
+            virtual_mac=text(row, "sh_vmac"),
+            virtual_mac_origin=text(row, "sh_vmac_attr"),
+        )
+    except ValidationError as exc:
+        raise ParseError(f"unexpected {SHOW_HSRP_ALL!r} value for {where}: {exc}") from exc
+
+
+def _hsrp_number(row: dict[str, Any], key: str, where: str) -> int | None:
+    value = text(row, key)
+    if value is None:
+        return None
+    if not value.isdigit():
+        raise ParseError(f"{SHOW_HSRP_ALL!r}: {where} {key} is {value!r}, not a number")
+    return int(value)
+
+
+def _hsrp_word[T](row: dict[str, Any], key: str, known: dict[str, T], where: str) -> T | None:
+    value = text(row, key)
+    if value is None:
+        return None
+    if value.lower() not in known:
+        raise ParseError(f"{SHOW_HSRP_ALL!r}: {where} {key} is {value!r}")
+    return known[value.lower()]
+
+
+def _hsrp_timer(row: dict[str, Any], key: str, where: str) -> int | None:
+    value = _hsrp_number(row, key, where)
+    if value is None:
+        return None
+    unit = _hsrp_word(row, f"{key}_attr", _HSRP_TIMER_MS, where)
+    if unit is None:
+        raise ParseError(f"{SHOW_HSRP_ALL!r}: {where} {key} has no unit")
+    return value * unit

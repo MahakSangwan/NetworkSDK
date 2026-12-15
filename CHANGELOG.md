@@ -4,6 +4,19 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
+## Unreleased
+
+### Added
+
+- **cisco-nxos, `get_hsrp_groups()`:** every configured HSRP group per
+  interface (also `Disabled` ones): virtual IP, configured and current
+  priority, preempt, version, hello and hold timers, authentication type,
+  name, virtual MAC and state, with an `active` flag. New core model
+  `FHRPGroup` (NetBox: FHRP group). Virtual IPs have no prefix length; take
+  it from the interface's own address. The authentication key is never
+  returned: `get_hsrp_groups_raw()` replaces it with `<redacted>`. Session
+  logs still contain it as the switch printed it, so keep them private.
+
 ## 0.1.3 (2026-12-09)
 
 ### Added

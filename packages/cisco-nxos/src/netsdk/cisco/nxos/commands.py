@@ -18,9 +18,7 @@ SHOW_LLDP_NEIGHBORS_DETAIL = "show lldp neighbors detail | json"
 SHOW_PORT_CHANNEL_SUMMARY = "show port-channel summary | json"
 SHOW_VPC = "show vpc | json"
 SHOW_VPC_PEER_KEEPALIVE = "show vpc peer-keepalive | json"
-# HSRP: layout probe only so far; one of them will be used (D53).
-SHOW_HSRP = "show hsrp | json"
-SHOW_HSRP_DETAIL = "show hsrp detail | json"
+# `all`: also the groups plain `show hsrp` hides (Disabled) (D53).
 SHOW_HSRP_ALL = "show hsrp all | json"
 SHOW_FEX = "show fex | json"
 SHOW_FEX_DETAIL = "show fex detail | json"

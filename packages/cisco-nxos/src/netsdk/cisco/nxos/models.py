@@ -10,6 +10,7 @@ from netsdk.core import (
     VLAN,
     Duplex,
     Facts,
+    FHRPGroup,
     Interface,
     LAGMember,
     MacAddress,
@@ -263,3 +264,34 @@ class NXOSFEX(NetSDKModel):
     online: bool
     #: As printed: "Online", "Offline", "Discovered", ...
     state: str
+
+
+class NXOSHSRPGroup(FHRPGroup):
+    """FHRPGroup plus what NX-OS `show hsrp all` adds (D53). Never the
+    authentication key. Extras are None when absent."""
+
+    protocol: Literal["hsrp"] = "hsrp"
+    #: HSRP version, 1 or 2.
+    version: int | None = Field(default=None, ge=1, le=2)
+    #: As printed: "Active", "Standby", "Listen", "Initial", "Disabled", ...
+    state: str | None = None
+    #: Why the group is in that state, as printed (e.g. "Interface Down").
+    state_reason: str | None = None
+    #: Priority now, after tracking decrements.
+    current_priority: int | None = Field(default=None, ge=0, le=255)
+    #: Timers in use. NX-OS prints no separate configured value: a group
+    #: without its own timers uses the ones learned from the active router.
+    hello_ms: int | None = Field(default=None, gt=0)
+    hold_ms: int | None = Field(default=None, gt=0)
+    #: As printed: "text", "md5", ... HSRPv1 authenticates with text "cisco"
+    #: unless configured otherwise, so "text" doesn't mean it was set up.
+    authentication: str | None = None
+    #: As printed, e.g. "config".
+    virtual_address_origin: str | None = None
+    #: e.g. "hsrp-Vlan10-10" by default.
+    name: str | None = None
+    #: As printed, e.g. "Default".
+    name_origin: str | None = None
+    virtual_mac: MacAddress | None = None
+    #: As printed, e.g. "Default MAC".
+    virtual_mac_origin: str | None = None
