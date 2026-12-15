@@ -23,6 +23,7 @@ from netsdk.cisco.ios.commands import (
     SHOW_INVENTORY,
     SHOW_IP_INTERFACE,
     SHOW_LLDP_NEIGHBORS_DETAIL,
+    SHOW_STANDBY_ALL,
     SHOW_SWITCH,
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
@@ -31,6 +32,8 @@ from netsdk.cisco.ios.commands import (
 from netsdk.cisco.ios.models import (
     IOSVLAN,
     IOSFacts,
+    IOSHSRPGroup,
+    IOSHSRPTrack,
     IOSInterface,
     IOSNeighbor,
     IOSStackMember,
@@ -625,3 +628,115 @@ def parse_show_inventory(output: str) -> list[InventoryItem]:
             )
         )
     return items
+
+
+# -- show standby all (ntc-templates with a corrected template, D54) ----------
+
+#: Released ntc-templates reads the current priority as the configured one,
+#: loses timer units, preempt delays and all but one tracked object, and
+#: fails on a whitespace-only line; delete with the file once a release has
+#: the fix (D54).
+_STANDBY_TEMPLATE = Path(__file__).parent / "templates" / "cisco_ios_show_standby.textfsm"
+
+#: An `Authentication` line: everything after the type and the word naming
+#: where the key comes from is masked, so `string "..."` (text) and
+#: `key-string "..."` (MD5) keys never leave raw output. A key-chain name is
+#: masked too: it isn't the key, but nothing reads it.
+_HSRP_AUTHENTICATION = re.compile(
+    r"^([ \t]*Authentication[ \t]+\w+(?:,[ \t]*(?:key-chain|key-string|string)\b)?[ \t]*)"
+    r"([^\r\n]*?)([ \t]*\r?)$",
+    re.MULTILINE,
+)
+_HSRP_MASK = "*"
+_HSRP_PREEMPT = {"enabled": True, "disabled": False}
+_HSRP_TIMER_MS = {"sec": 1000, "msec": 1}
+
+
+def redact_hsrp(output: str) -> str:
+    """Replace each character of an authentication key with `*`, so its
+    length shows but not its content."""
+    return _HSRP_AUTHENTICATION.sub(
+        lambda m: m.group(1) + _HSRP_MASK * len(m.group(2)) + m.group(3), output
+    )
+
+
+def parse_show_standby_all(output: str) -> list[IOSHSRPGroup]:
+    """Every HSRP group, `Disabled` and `Init` ones included; none gives none."""
+    if not output.strip():
+        return []
+    rows = parse_textfsm(PLATFORM, SHOW_STANDBY_ALL, output, template=_STANDBY_TEMPLATE)
+    return [_hsrp_group(row) for row in rows]
+
+
+def _hsrp_group(row: dict[str, Any]) -> IOSHSRPGroup:
+    interface = full_interface_name(row["interface"])
+    where = f"{interface} group {row['group']}"
+    try:
+        return IOSHSRPGroup(
+            interface=interface,
+            group_id=int(row["group"]),
+            virtual_addresses=_hsrp_addresses(row, where),
+            priority=_int(row["configured_priority"]),
+            preempt=_hsrp_word(row["preemption"], _HSRP_PREEMPT, "preemption", where),
+            active=row["state"] == "Active",
+            version=int(row["version"] or 1),
+            state=row["state"] or None,
+            state_reason=row["state_reason"] or None,
+            current_priority=_int(row["priority"]),
+            hello_ms=_hsrp_timer(row["hello_time"], row["hello_time_unit"]),
+            hold_ms=_hsrp_timer(row["hold_time"], row["hold_time_unit"]),
+            authentication=row["authentication"].lower() or None,
+            preempt_min_delay_s=_int(row["preempt_delay_min"]),
+            preempt_reload_delay_s=_int(row["preempt_delay_reload"]),
+            preempt_sync_delay_s=_int(row["preempt_delay_sync"]),
+            tracks=tuple(
+                IOSHSRPTrack(
+                    kind=kind,
+                    target=full_interface_name(target) if kind == "interface" else target,
+                    state=state,
+                    decrement=_int(decrement),
+                )
+                for kind, target, state, decrement in zip(
+                    row["track_type"],
+                    row["track_item"],
+                    row["track_state"],
+                    row["track_decrement_time"],
+                    strict=True,
+                )
+            ),
+            name=row["group_name"] or None,
+            name_origin=row["group_name_origin"] or None,
+            virtual_mac=row["local_virtual_mac"] or None,
+            virtual_mac_origin=row["local_virtual_mac_origin"] or None,
+        )
+    except (ValidationError, ValueError) as exc:
+        raise ParseError(f"unexpected {SHOW_STANDBY_ALL!r} value for {where}: {exc}") from exc
+
+
+def _int(value: str | None) -> int | None:
+    return int(value) if value else None
+
+
+def _hsrp_addresses(row: dict[str, Any], where: str) -> tuple[IPv4Address | IPv6Address, ...]:
+    # "unknown" until the group learns it from the active router.
+    primary = [] if row["virtual_ip"] in ("", "unknown") else [row["virtual_ip"]]
+    try:
+        return tuple(ip_address(v) for v in primary + row["secondary_ips"])
+    except ValueError:
+        # The value is left out of the message (pasted back for review).
+        raise ParseError(
+            f"{SHOW_STANDBY_ALL!r}: {where} has a virtual IP that is not an address"
+        ) from None
+
+
+def _hsrp_word(value: str, known: dict[str, bool], label: str, where: str) -> bool | None:
+    if not value:
+        return None
+    if value.lower() not in known:
+        raise ParseError(f"{SHOW_STANDBY_ALL!r}: {where} {label} is {value!r}")
+    return known[value.lower()]
+
+
+def _hsrp_timer(value: str, unit: str) -> int | None:
+    # The template captures a time only together with its unit.
+    return int(value) * _HSRP_TIMER_MS[unit] if value else None

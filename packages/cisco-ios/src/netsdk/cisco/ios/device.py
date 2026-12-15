@@ -14,6 +14,7 @@ from netsdk.cisco.ios.commands import (
     SHOW_INVENTORY,
     SHOW_IP_INTERFACE,
     SHOW_LLDP_NEIGHBORS_DETAIL,
+    SHOW_STANDBY_ALL,
     SHOW_SWITCH,
     SHOW_VERSION,
     SHOW_VLAN_BRIEF,
@@ -22,6 +23,7 @@ from netsdk.cisco.ios.commands import (
 from netsdk.cisco.ios.models import (
     IOSVLAN,
     IOSFacts,
+    IOSHSRPGroup,
     IOSInterface,
     IOSNeighbor,
     IOSStackMember,
@@ -36,10 +38,12 @@ from netsdk.cisco.ios.parsers import (
     parse_show_inventory,
     parse_show_ip_interface,
     parse_show_lldp_neighbors_detail,
+    parse_show_standby_all,
     parse_show_version,
     parse_show_vlan_brief,
     parse_show_vtp_status,
     parse_stack_members,
+    redact_hsrp,
 )
 from netsdk.cisco.ios.transport import IOSSSHTransport
 from netsdk.core import (
@@ -220,6 +224,23 @@ class CiscoIOS(Device):
         # `show switch` first: a device without it fails before a second command.
         switch = self._send_if_supported(SHOW_SWITCH, "not a stackable switch")
         return {SHOW_SWITCH: switch, SHOW_VERSION: self.send_command(SHOW_VERSION)}
+
+    def get_hsrp_groups(self) -> list[IOSHSRPGroup]:
+        """Every HSRP group per interface, Disabled ones included. Never the
+        authentication key.
+
+        No HSRP configured gives an empty list. Raises NotSupportedError where
+        `show standby` doesn't exist (e.g. a layer-2 only switch image).
+        """
+        raw = self.get_hsrp_groups_raw()
+        with self._attributed():
+            return parse_show_standby_all(raw[SHOW_STANDBY_ALL])
+
+    def get_hsrp_groups_raw(self) -> dict[str, str]:
+        """`show standby all` with each authentication key's characters
+        replaced by `*`. The session log still has the keys as printed."""
+        output = self._send_if_supported(SHOW_STANDBY_ALL, "no HSRP support")
+        return {SHOW_STANDBY_ALL: redact_hsrp(output)}
 
     def get_inventory(self) -> list[InventoryItem]:
         """Chassis, modules, power supplies, fans and transceivers, in device order."""

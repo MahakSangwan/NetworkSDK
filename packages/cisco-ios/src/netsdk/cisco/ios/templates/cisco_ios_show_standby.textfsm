@@ -1,0 +1,69 @@
+# netsdk copy of ntc-templates' cisco_ios_show_standby.textfsm (Apache-2.0),
+# identical to ntc-templates 9.3.0 and master 5fe5569a3022ccae08d0656d9b8782ee248084aa
+# with these fixes: the configured priority (PRIORITY is the current one), the
+# hello and hold time units (sec or msec), the preempt delays, the name and
+# virtual MAC origins, the state reason, every tracked object (TRACK_* are
+# Lists), whitespace-only lines, and a new record only at a group's header
+# line. Delete this file once a released ntc-templates has the fix (D54).
+Value INTERFACE (\S+)
+Value GROUP (\d+)
+Value VERSION (\d+)
+Value STATE (\w+)
+Value STATE_REASON ([^)]+)
+Value STATE_CHANGES (\d+)
+Value STATE_LAST_CHANGE (\S+)
+Value VIRTUAL_IP (\S+)
+Value List SECONDARY_IPS (\S+)
+Value ACTIVE_VIRTUAL_MAC (\S+)
+Value LOCAL_VIRTUAL_MAC (\S+)
+Value LOCAL_VIRTUAL_MAC_ORIGIN ([^)]+)
+Value HELLO_TIME (\d+)
+Value HELLO_TIME_UNIT (sec|msec)
+Value HOLD_TIME (\d+)
+Value HOLD_TIME_UNIT (sec|msec)
+Value AUTHENTICATION (\w+)
+Value PREEMPTION (\w+)
+Value PREEMPT_DELAY_MIN (\d+)
+Value PREEMPT_DELAY_RELOAD (\d+)
+Value PREEMPT_DELAY_SYNC (\d+)
+Value ACTIVE_ROUTER (\d+\.\d+\.\d+\.\d+|local|unknown)
+Value ACTIVE_ROUTER_PRIORITY (\d+)
+Value ACTIVE_ROUTER_MAC (\S+)
+Value STANDBY_ROUTER (\d+\.\d+\.\d+\.\d+|local|unknown)
+Value STANDBY_ROUTER_PRIORITY (\d+)
+Value PRIORITY (\d+)
+Value CONFIGURED_PRIORITY (\d+)
+Value GROUP_NAME (\S+)
+Value GROUP_NAME_ORIGIN ([^)]+)
+Value FLAGS (\S+)
+Value List TRACK_ITEM (\S+)
+Value List TRACK_TYPE (object|interface)
+Value List TRACK_STATE (\S+)
+Value List TRACK_DECREMENT_TIME (\d+)
+
+Start
+  ^\S+\s+-\s+Group\s+\d+ -> Continue.Record
+  ^${INTERFACE}\s+-\s+Group\s+${GROUP}\s*(\(version\s+${VERSION}\))?\s*$$
+  ^\s+State\s+is\s+${STATE}(\s+\(${STATE_REASON}\))?
+  ^\s+Virtual\s+IP\s+address\s+is\s+${VIRTUAL_IP}
+  ^\s+Secondary\s+virtual\s+IP\s+address\s+${SECONDARY_IPS}
+  ^\s+Active\s+virtual\s+MAC\s+address\s+is\s+${ACTIVE_VIRTUAL_MAC}
+  ^\s+Local\s+virtual\s+MAC\s+address\s+is\s+${LOCAL_VIRTUAL_MAC}(\s+\(${LOCAL_VIRTUAL_MAC_ORIGIN}\))?\s*$$
+  ^\s+Hello\s+time\s+${HELLO_TIME}\s+${HELLO_TIME_UNIT},\s+hold\s+time\s+${HOLD_TIME}\s+${HOLD_TIME_UNIT}\s*$$
+  ^\s+Next\s+hello\s+sent\s+in.*secs
+  ^\s+Authentication\s+${AUTHENTICATION}
+  ^\s+Preemption\s+${PREEMPTION}(,\s+delay(\s+min\s+${PREEMPT_DELAY_MIN}\s+secs)?(,?\s+reload\s+${PREEMPT_DELAY_RELOAD}\s+secs)?(,?\s+sync\s+${PREEMPT_DELAY_SYNC}\s+secs)?)?\s*$$
+  ^\s+Active\s+router\s+is\s+${ACTIVE_ROUTER}(,\s+priority\s+${ACTIVE_ROUTER_PRIORITY})?
+  ^\s+MAC\s+address\s+is\s+${ACTIVE_ROUTER_MAC}
+  ^\s+Standby\s+router\s+is\s+${STANDBY_ROUTER}(,\s+priority\s+${STANDBY_ROUTER_PRIORITY})?
+  ^\s+Priority\s+${PRIORITY}(\s+\((configured|default)\s+${CONFIGURED_PRIORITY}\))?\s*$$
+  ^\s+Track\s+${TRACK_TYPE}\s+${TRACK_ITEM}(\s+\(unknown\)|\s+state\s+${TRACK_STATE}(\s+decrement\s+${TRACK_DECREMENT_TIME})?)\s*$$
+  ^\s+${STATE_CHANGES}\s+state\s+(change|changes),\s+last\s+state\s+change\s+${STATE_LAST_CHANGE}
+  ^\s+Group\s+name\s+is\s+"${GROUP_NAME}"(\s+\(${GROUP_NAME_ORIGIN}\))?\s*$$
+  ^\s+FLAGS:\s+${FLAGS}
+  ^\s+IP\s+redundancy\s+name\s+is\s+"${GROUP_NAME}"(\s+\(${GROUP_NAME_ORIGIN}\))?\s*$$
+  # Capture time-stamp if vty line has command time-stamping turned on
+  ^Load\s+for\s+
+  ^Time\s+source\s+is
+  ^\s*$$
+  ^. -> Error

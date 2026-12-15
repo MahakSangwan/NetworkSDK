@@ -17,6 +17,12 @@ version.
   returned: `get_hsrp_groups_raw()` replaces each of its characters with
   `*` (so its length shows, not its content). Session
   logs still contain it as the switch printed it, so keep them private.
+- **cisco-ios, `get_hsrp_groups()`:** the same for IOS, from
+  `show standby all` (`IOSHSRPGroup`), plus secondary virtual IPs (after the
+  primary in `virtual_addresses`), preempt delays and tracked objects and
+  interfaces (`tracks`). Authentication type is lowercased (`md5`, `text`);
+  `get_hsrp_groups_raw()` masks key strings and key-chain names with `*`.
+  Tested on public sample output only: no IOS device with HSRP was available.
 
 ## 0.1.3 (2026-12-09)
 

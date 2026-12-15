@@ -9,6 +9,7 @@ from netsdk.core import (
     VLAN,
     Duplex,
     Facts,
+    FHRPGroup,
     Interface,
     MacAddress,
     Neighbor,
@@ -130,3 +131,54 @@ class IOSStackMember(StackMember):
     #: Current state as printed, e.g. "Ready", "Version Mismatch", "Progressing".
     state: str | None = None
     mac_address: MacAddress | None = None
+
+
+class IOSHSRPTrack(NetSDKModel):
+    """One `Track ...` line of an HSRP group."""
+
+    kind: Literal["object", "interface"]
+    #: Track object number, or full interface name.
+    target: str = Field(min_length=1)
+    #: Health flag as printed ("Up", "Down"); None when the object is not
+    #: configured (printed "(unknown)").
+    state: str | None = None
+    #: Priority lowered by this much while the object is down; None when
+    #: not printed (the IOS default is 10).
+    decrement: int | None = Field(default=None, ge=1, le=255)
+
+
+class IOSHSRPGroup(FHRPGroup):
+    """FHRPGroup plus what IOS `show standby all` adds (D54). Never the
+    authentication key. Extras are None when absent.
+
+    `virtual_addresses` is the primary virtual IP, then the secondary ones.
+    """
+
+    protocol: Literal["hsrp"] = "hsrp"
+    #: HSRP version: 2 when printed `(version 2)`, otherwise 1.
+    version: int = Field(ge=1, le=2)
+    #: As printed: "Active", "Standby", "Listen", "Init", "Disabled", ...
+    state: str | None = None
+    #: Why the group is in that state, when printed in parentheses.
+    state_reason: str | None = None
+    #: Priority now, after tracking decrements.
+    current_priority: int | None = Field(default=None, ge=0, le=255)
+    #: Timers in use.
+    hello_ms: int | None = Field(default=None, gt=0)
+    hold_ms: int | None = Field(default=None, gt=0)
+    #: Lowercased: "md5", "text". None when not printed.
+    authentication: str | None = None
+    #: Preempt delays in seconds (`standby N preempt delay minimum/reload/sync`).
+    preempt_min_delay_s: int | None = Field(default=None, ge=0)
+    preempt_reload_delay_s: int | None = Field(default=None, ge=0)
+    preempt_sync_delay_s: int | None = Field(default=None, ge=0)
+    #: Tracked objects and interfaces, in printed order.
+    tracks: tuple[IOSHSRPTrack, ...] = ()
+    #: e.g. "hsrp-Vl10-10" by default.
+    name: str | None = None
+    #: As printed, e.g. "default".
+    name_origin: str | None = None
+    #: This router's virtual MAC for the group (`Local virtual MAC address`).
+    virtual_mac: MacAddress | None = None
+    #: As printed, e.g. "v1 default", "v2 default".
+    virtual_mac_origin: str | None = None

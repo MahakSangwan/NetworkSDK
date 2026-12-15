@@ -23,7 +23,9 @@ open their own.
 
 import logging
 import os
+import re
 import time
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,7 @@ import pytest
 from pydantic import SecretStr
 
 from netsdk.cisco.ios import CiscoIOS
+from netsdk.cisco.ios.commands import SHOW_STANDBY_ALL
 from netsdk.core import (
     AuthenticationError,
     CommandError,
@@ -396,6 +399,67 @@ def test_get_vtp_status(shared: CiscoIOS, caplog: pytest.LogCaptureFixture) -> N
     if vtp.updater_interface:
         interface_names = {i.name for i in shared.get_interfaces()}
         assert vtp.updater_interface in interface_names, "updater interface not in get_interfaces()"
+
+
+@needs_device
+def test_get_hsrp_groups(shared: CiscoIOS, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        try:
+            groups = shared.get_hsrp_groups()
+        except NotSupportedError as exc:
+            pytest.skip(f"no HSRP: {exc}")
+    # No addresses, names or keys: this output gets pasted back for review.
+    print(f"\n{len(groups)} HSRP groups")
+    summary: list[tuple[str, list[Any]]] = [
+        ("state", [g.state for g in groups]),
+        ("state reason", [g.state_reason for g in groups]),
+        ("active", [g.active for g in groups]),
+        ("version", [g.version for g in groups]),
+        ("preempt", [g.preempt for g in groups]),
+        (
+            "preempt delays min/reload/sync",
+            [
+                (g.preempt_min_delay_s, g.preempt_reload_delay_s, g.preempt_sync_delay_s)
+                for g in groups
+            ],
+        ),
+        ("authentication", [g.authentication for g in groups]),
+        ("hello/hold ms", [(g.hello_ms, g.hold_ms) for g in groups]),
+        ("virtual IPs", [len(g.virtual_addresses) for g in groups]),
+        ("tracks", [len(g.tracks) for g in groups]),
+        ("track kind/state", [(t.kind, t.state) for g in groups for t in g.tracks]),
+        ("name origin", [g.name_origin for g in groups]),
+        ("vmac origin", [g.virtual_mac_origin for g in groups]),
+        ("priority lowered", [g.current_priority != g.priority for g in groups]),
+    ]
+    for label, values in summary:
+        print(f"  {label}: {dict(Counter(values).most_common())}")
+    for record in caplog.records:
+        print(f"WARNING: {record.getMessage()}")
+
+    names = {i.name for i in shared.get_interfaces()}
+    missing = sorted({g.interface for g in groups} - names)
+    assert not missing, f"HSRP interfaces not in get_interfaces(): {missing}"
+    # Reported, not asserted: NetBox takes a virtual IP's prefix from the
+    # interface's own address, so each should fall inside one of them.
+    subnets: defaultdict[str, list[Any]] = defaultdict(list)
+    for address in shared.get_ip_addresses():
+        subnets[address.interface].append(address.address.network)
+    vips = [(g.interface, v) for g in groups for v in g.virtual_addresses]
+    inside = sum(any(v in net for net in subnets[name]) for name, v in vips)
+    print(f"virtual IPs inside an address of their interface: {inside} of {len(vips)}")
+
+    raw = shared.get_hsrp_groups_raw()[SHOW_STANDBY_ALL]
+    # Whatever follows the type and key word must be all "*".
+    after_key_word = re.compile(r"\s*Authentication\s+\w+(?:, (?:key-chain|key-string|string))?\s*")
+    lines = [line for line in raw.splitlines() if line.lstrip().startswith("Authentication")]
+    leftover = [
+        line
+        for line in lines
+        if not set(line[after_key_word.match(line).end() :]) <= {"*"}  # type: ignore[union-attr]
+    ]
+    print(f"raw authentication lines: {len(lines)}, with anything unmasked: {len(leftover)}")
+    assert not leftover
 
 
 @needs_device

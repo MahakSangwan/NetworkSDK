@@ -6,6 +6,8 @@ from netsdk.cisco.ios.device import CiscoIOS
 from netsdk.cisco.ios.models import (
     IOSVLAN,
     IOSFacts,
+    IOSHSRPGroup,
+    IOSHSRPTrack,
     IOSInterface,
     IOSNeighbor,
     IOSStackMember,
@@ -21,6 +23,8 @@ __all__ = [
     "IOSVLAN",
     "CiscoIOS",
     "IOSFacts",
+    "IOSHSRPGroup",
+    "IOSHSRPTrack",
     "IOSInterface",
     "IOSNeighbor",
     "IOSSSHTransport",
