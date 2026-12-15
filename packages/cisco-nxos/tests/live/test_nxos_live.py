@@ -418,9 +418,9 @@ def _walk(
         kind = _kind(value)
         kinds[path][kind] += 1
         key = path.rsplit(".", 1)[-1]
-        if kind == "word" and _ENUM_KEY.search(key) and not _NOT_ENUM_KEY.search(key):
-            enums.setdefault(path, set()).add(value)
-        elif key in _SHOWN_KEYS and kind not in ("text", "empty"):
+        enum = kind == "word" and _ENUM_KEY.search(key) and not _NOT_ENUM_KEY.search(key)
+        shown = key in _SHOWN_KEYS and kind not in ("text", "empty")
+        if enum or shown:
             enums.setdefault(path, set()).add(value)
 
 
