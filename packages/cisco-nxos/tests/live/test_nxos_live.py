@@ -36,6 +36,9 @@ from netsdk.cisco.nxos.commands import (
     SHOW_CDP_NEIGHBORS_DETAIL,
     SHOW_FEX,
     SHOW_FEX_DETAIL,
+    SHOW_HSRP,
+    SHOW_HSRP_ALL,
+    SHOW_HSRP_DETAIL,
     SHOW_INTERFACE,
     SHOW_INTERFACE_SWITCHPORT,
     SHOW_INTERFACE_TRUNK,
@@ -355,7 +358,10 @@ _ENUM_KEY = re.compile(
     r"|type|flag|layer|role|consist|keepalive|peer.*(stat|link)|reason|fex_?(state|mode)|pinning",
     re.I,
 )
-_NOT_ENUM_KEY = re.compile(r"name|desc|platform|addr|id$|ver(sion)?_?str|vrf|dest|src|source", re.I)
+_NOT_ENUM_KEY = re.compile(
+    r"name|desc|platform|addr|id$|ver(sion)?_?str|vrf|dest|src|source|auth|key|pass|secret|str$",
+    re.I,
+)
 _KINDS = [
     ("empty", re.compile(r"")),
     ("number", re.compile(r"\d+")),
@@ -415,6 +421,9 @@ def _walk(
         SHOW_PORT_CHANNEL_SUMMARY,
         SHOW_VPC,
         SHOW_VPC_PEER_KEEPALIVE,
+        SHOW_HSRP,
+        SHOW_HSRP_DETAIL,
+        SHOW_HSRP_ALL,
         SHOW_FEX,
         SHOW_FEX_DETAIL,
     ],
