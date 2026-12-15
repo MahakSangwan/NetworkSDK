@@ -362,6 +362,20 @@ _NOT_ENUM_KEY = re.compile(
     r"name|desc|platform|addr|id$|ver(sion)?_?str|vrf|dest|src|source|auth|key|pass|secret|str$",
     re.I,
 )
+#: Fields whose short values are printed whatever the key rules say: units,
+#: origins and flags (HSRP). Never `sh_authentication_data`: it is the key.
+_SHOWN_KEYS = {
+    "sh_preempt",
+    "sh_authentication_type",
+    "sh_can_forward",
+    "sh_group_version",
+    "sh_group_type",
+    "sh_cur_hello_attr",
+    "sh_cur_hold_attr",
+    "sh_vip_attr",
+    "sh_vmac_attr",
+    "sh_ip_redund_name_attr",
+}
 _KINDS = [
     ("empty", re.compile(r"")),
     ("number", re.compile(r"\d+")),
@@ -405,6 +419,8 @@ def _walk(
         kinds[path][kind] += 1
         key = path.rsplit(".", 1)[-1]
         if kind == "word" and _ENUM_KEY.search(key) and not _NOT_ENUM_KEY.search(key):
+            enums.setdefault(path, set()).add(value)
+        elif key in _SHOWN_KEYS and kind not in ("text", "empty"):
             enums.setdefault(path, set()).add(value)
 
 
