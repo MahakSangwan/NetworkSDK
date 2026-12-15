@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-cisco-nxos"
-version = "0.1.3"
+version = "0.1.4"
 description = "netsdk SDK for Cisco NX-OS (standalone Nexus) devices"
 readme = "README.md"
 authors = [
@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     # Commands are read as `| json` (D38); Genie and ntc-templates join as
     # hard dependencies with the first command that has no JSON.
-    "netsdk-core[ssh]>=0.1,<0.2",
+    "netsdk-core[ssh]>=0.1.4,<0.2",  # FHRPGroup (D53)
 ]
 
 [build-system]

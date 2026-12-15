@@ -37,8 +37,8 @@ In your project's `pyproject.toml`:
 dependencies = ["netsdk-cisco-ios", "netsdk-cisco-nxos"]
 
 [tool.uv.sources]
-netsdk-cisco-ios = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.1.3", subdirectory = "packages/cisco-ios" }
-netsdk-cisco-nxos = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.1.3", subdirectory = "packages/cisco-nxos" }
+netsdk-cisco-ios = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.1.4", subdirectory = "packages/cisco-ios" }
+netsdk-cisco-nxos = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.1.4", subdirectory = "packages/cisco-nxos" }
 ```
 
 then `uv sync`. uv takes `netsdk-core` from the same tag on its own. Using
@@ -53,7 +53,7 @@ public PyPI, where anyone could publish a package under that name.
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-TAG=v0.1.3
+TAG=v0.1.4
 REPO=git+https://github.com/MahakSangwan/NetworkSDK@$TAG
 pip install \
   "netsdk-core[ssh,genie] @ $REPO#subdirectory=packages/core" \

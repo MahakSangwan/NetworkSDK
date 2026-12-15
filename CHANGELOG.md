@@ -4,7 +4,7 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
-## Unreleased
+## 0.1.4 (2026-12-15)
 
 ### Added
 
@@ -23,6 +23,22 @@ version.
   interfaces (`tracks`). Authentication type is lowercased (`md5`, `text`);
   `get_hsrp_groups_raw()` masks key strings and key-chain names with `*`.
   Tested on public sample output only: no IOS device with HSRP was available.
+
+### Upgrading
+
+No code changes are needed; existing getters are unchanged. Move **every**
+netsdk package to `v0.1.4` together:
+
+- uv: change `tag = "v0.1.3"` to `tag = "v0.1.4"` on each netsdk line under
+  `[tool.uv.sources]`, then run
+  `uv lock --upgrade-package netsdk-core --upgrade-package netsdk-cisco-ios --upgrade-package netsdk-cisco-nxos`
+  and `uv sync`.
+- pip: use `TAG=v0.1.4` and run the same install command with `--upgrade`,
+  keeping the `netsdk-core` line. `netsdk-cisco-ios` and `netsdk-cisco-nxos`
+  0.1.4 need `netsdk-core` 0.1.4 or newer.
+
+The read-only account needs to be allowed `show hsrp` (NX-OS) and
+`show standby` (IOS) where command authorization lists commands one by one.
 
 ## 0.1.3 (2026-12-09)
 
