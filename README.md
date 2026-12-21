@@ -9,7 +9,7 @@ the commands they document, and work with read-only accounts.
 | `netsdk-core` | `netsdk.core` | 0.x, shared by every package |
 | `netsdk-cisco-ios` | `netsdk.cisco.ios` | 0.x, live-verified ([getters](packages/cisco-ios/README.md)) |
 | `netsdk-cisco-nxos` | `netsdk.cisco.nxos` | 0.x, live-verified on NX-OS 7.3, 9.3, 10.5 ([getters](packages/cisco-nxos/README.md)) |
-| `netsdk-fortinet-fortigate` | `netsdk.fortinet.fortigate` | in development, no getters yet ([details](packages/fortinet-fortigate/README.md)) |
+| `netsdk-fortinet-fortigate` | `netsdk.fortinet.fortigate` | in development: `get_facts()` ([details](packages/fortinet-fortigate/README.md)) |
 
 0.x means the API may still change between releases (D7). 0.1.0 is a
 reference point for the NetBox bootstrap: the getters are live-verified, the

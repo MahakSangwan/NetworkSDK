@@ -1,0 +1,17 @@
+{
+  "http_method": "GET",
+  "results": {
+    "model_name": "FortiGate",
+    "model_number": "100F",
+    "model": "FGT100F",
+    "hostname": "FW-TEST-01",
+    "log_disk_status": "available"
+  },
+  "vdom": "root",
+  "path": "system",
+  "name": "status",
+  "status": "success",
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}

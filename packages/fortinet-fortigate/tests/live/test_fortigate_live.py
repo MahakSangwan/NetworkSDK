@@ -1,16 +1,19 @@
-"""Live probe against a real FortiGate (D55). Run manually: `pytest -m live -s`.
+"""Live tests against a real FortiGate (D55). Run manually: `pytest -m live -s`.
 
 The account used today can WRITE. The SDK can only send the requests
-agreed for this probe; in order:
+agreed for these tests. All tests share one session; in order:
 
-    1. POST /api/v2/authentication            login (v2), or /logincheck when
-                                              NETSDK_FGT_AUTH=legacy
-    2. GET  /api/v2/monitor/system/status     key names, version, build
-    3. GET  /api/v2/cmdb/system/vdom          VDOM count
-    4. GET  /api/v2/cmdb/system/interface     interface count, field names
-    5. GET  /api/v2/cmdb/system/settings?vdom=<each VDOM>
-    6. GET  /api/v2/cmdb/system/settings      no vdom: which VDOM is the default
-    7. POST /logout
+    POST /api/v2/authentication            login (v2), or /logincheck when
+                                           NETSDK_FGT_AUTH=legacy
+    test_probe:
+      GET  /api/v2/monitor/system/status   key names, version, build
+      GET  /api/v2/cmdb/system/vdom        VDOM count
+      GET  /api/v2/cmdb/system/interface   interface count, field names
+      GET  /api/v2/cmdb/system/settings?vdom=<each VDOM>
+      GET  /api/v2/cmdb/system/settings    no vdom: which VDOM is the default
+    test_get_facts:
+      GET  /api/v2/monitor/system/status
+    POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
 printed before it is sent. Printed output has no hostnames, serials,
@@ -36,6 +39,7 @@ import logging
 import os
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -103,8 +107,8 @@ def _results_shape(envelope: dict[str, Any]) -> str:
     return type(results).__name__
 
 
-@needs_device
-def test_probe() -> None:
+@pytest.fixture(scope="module")
+def shared() -> Iterator[FortiGate]:
     assert HOST
     assert USERNAME
     assert PASSWORD
@@ -135,7 +139,9 @@ def test_probe() -> None:
             accept_disclaimers=ACCEPT_DISCLAIMERS,
         )
         with dev:
-            _probe(dev)
+            print(f"logged in with: {dev.auth_method}")
+            yield dev
+            print("\nlogging out:")
         assert dev.session_log is not None
         print(f"session log: {LOG_DIR}/{dev.session_log.name.replace(HOST, '<host>')}")
     finally:
@@ -143,9 +149,9 @@ def test_probe() -> None:
         netsdk_log.setLevel(old_level)
 
 
-def _probe(dev: FortiGate) -> None:
-    print(f"1. logged in with: {dev.auth_method}")
-
+@needs_device
+def test_probe(shared: FortiGate) -> None:
+    dev = shared
     status = _envelope(dev.api_get(MONITOR_SYSTEM_STATUS))
     print(f"2. status envelope keys: {', '.join(sorted(status))}")
     print(f"   status results: {_results_shape(status)}")
@@ -195,4 +201,13 @@ def _probe(dev: FortiGate) -> None:
         f"reported VDOM is root: {reported == 'root'}, is VDOM #"
         f"{vdoms.index(reported) + 1 if reported in vdoms else '-'}"
     )
-    print("7. logging out:")
+
+
+@needs_device
+def test_get_facts(shared: FortiGate) -> None:
+    facts = shared.get_facts()
+    shown = facts.model_dump(exclude={"hostname", "serial_number"})
+    print("\nhostname: set\nserial_number: set")
+    print("\n".join(f"{name}: {value}" for name, value in shown.items()))
+    assert facts.vendor == "Fortinet"
+    assert facts.model == f"{facts.model_name}-{facts.model_number}"

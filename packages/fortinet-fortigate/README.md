@@ -1,7 +1,7 @@
 # netsdk-fortinet-fortigate
 
 netsdk SDK for Fortinet FortiGate firewalls, over the FortiOS REST API with a
-username/password session login (D55). Pre-release: no getters yet.
+username/password session login (D55). In development.
 
 Install from a release tag together with `netsdk-core`: see the
 [root README](../../README.md#install).
@@ -13,8 +13,14 @@ from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_STATUS
 
 creds = Credentials(username="netops", password="...")
 with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
+    facts = fgt.get_facts()  # FortiGateFacts model
+    raw = fgt.get_facts_raw()  # {"/api/v2/monitor/system/status": "..."}
     body = fgt.api_get(MONITOR_SYSTEM_STATUS)  # raw JSON text
 ```
+
+| Getter | Endpoints | Notes |
+|---|---|---|
+| `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`), serial, version (`v7.6.8`), build. The unit the session reaches: the primary in an HA cluster. No uptime. |
 
 ## What it sends
 

@@ -1,13 +1,18 @@
 """Fortinet FortiGate device, reached over the FortiOS REST API (D55)."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
 from typing import ClassVar
 
-from netsdk.core import Credentials, Device, DeviceConnectionError
+from netsdk.core import Credentials, Device, DeviceConnectionError, NetSDKError
 from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
 from netsdk.core.transports.rest import Verify
+from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_STATUS
+from netsdk.fortinet.fortigate.models import FortiGateFacts
+from netsdk.fortinet.fortigate.parsers import parse_system_status
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
 
 log = logging.getLogger(__name__)
@@ -116,3 +121,25 @@ class FortiGate(Device):
             raise ValueError("vdom must not be empty")
         params = {"vdom": vdom} if vdom is not None else None
         return self._transport.get(path, params=params)
+
+    # -- getters ------------------------------------------------------------
+
+    def get_facts(self) -> FortiGateFacts:
+        """Hostname, model, serial, FortiOS version and build of the unit
+        this session is connected to (the primary in an HA cluster)."""
+        raw = self.get_facts_raw()
+        with self._attributed():
+            return parse_system_status(raw[MONITOR_SYSTEM_STATUS])
+
+    def get_facts_raw(self) -> dict[str, str]:
+        return {MONITOR_SYSTEM_STATUS: self.api_get(MONITOR_SYSTEM_STATUS)}
+
+    @contextmanager
+    def _attributed(self) -> Iterator[None]:
+        # Parsers don't know the host; add it so batch errors stay attributable.
+        try:
+            yield
+        except NetSDKError as exc:
+            if exc.host is None:
+                exc.host = self.host
+            raise
