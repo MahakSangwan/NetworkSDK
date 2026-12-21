@@ -15,6 +15,7 @@ The only requests this transport sends besides allowlisted GETs:
 """
 
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -26,7 +27,6 @@ from netsdk.fortinet.fortigate.endpoints import (
     LOGIN_LEGACY,
     LOGIN_V2,
     LOGOUT,
-    READ_PARAMS,
     READ_PATHS,
     SESSION_REQUESTS,
 )
@@ -59,8 +59,7 @@ class FortiGateRESTTransport(RESTTransport):
     """HTTPS session to a FortiGate's REST API with a session login."""
 
     session_requests: ClassVar[frozenset[tuple[str, str]]] = SESSION_REQUESTS
-    read_paths: ClassVar[frozenset[str]] = READ_PATHS
-    read_params: ClassVar[frozenset[str]] = READ_PARAMS
+    read_paths: ClassVar[Mapping[str, frozenset[str]]] = READ_PATHS
 
     def __init__(
         self,

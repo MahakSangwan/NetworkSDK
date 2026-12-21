@@ -6,6 +6,9 @@ before it leaves the process. A new getter adds its paths here, after
 they have been agreed and named to Mahak before the live test.
 """
 
+from collections.abc import Mapping
+from types import MappingProxyType
+
 # -- session (the only non-GET requests) -------------------------------------
 
 #: Login on FortiOS 7.6.3 and later; JSON `username` / `password`.
@@ -25,18 +28,23 @@ CMDB_SYSTEM_INTERFACE = "/api/v2/cmdb/system/interface"
 #: Global: HA cluster members as this unit sees them (monitor, no config:
 #: `cmdb/system/ha` is avoided because it holds the HA group password).
 MONITOR_SYSTEM_HA_PEER = "/api/v2/monitor/system/ha-peer"
+#: Per VDOM: live interface state (link, speed, duplex); `include_vlan`
+#: adds VLAN interfaces.
+MONITOR_SYSTEM_INTERFACE = "/api/v2/monitor/system/interface"
 #: Per VDOM: the VDOM's settings object (opmode, ...).
 CMDB_SYSTEM_SETTINGS = "/api/v2/cmdb/system/settings"
 
 SESSION_REQUESTS = frozenset({("POST", LOGIN_V2), ("POST", LOGIN_LEGACY), ("POST", LOGOUT)})
-READ_PATHS = frozenset(
+_VDOM = frozenset({"vdom"})
+
+#: Every path GET may read, with the query parameters it may carry.
+READ_PATHS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        MONITOR_SYSTEM_STATUS,
-        MONITOR_SYSTEM_HA_PEER,
-        CMDB_SYSTEM_VDOM,
-        CMDB_SYSTEM_INTERFACE,
-        CMDB_SYSTEM_SETTINGS,
+        MONITOR_SYSTEM_STATUS: _VDOM,
+        MONITOR_SYSTEM_HA_PEER: _VDOM,
+        MONITOR_SYSTEM_INTERFACE: frozenset({"vdom", "include_vlan"}),
+        CMDB_SYSTEM_VDOM: _VDOM,
+        CMDB_SYSTEM_INTERFACE: _VDOM,
+        CMDB_SYSTEM_SETTINGS: _VDOM,
     }
 )
-#: The only query parameter any read may carry.
-READ_PARAMS = frozenset({"vdom"})

@@ -23,6 +23,7 @@ from netsdk.fortinet.fortigate.endpoints import (
     LOGIN_V2,
     LOGOUT,
     MONITOR_SYSTEM_HA_PEER,
+    MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
     READ_PATHS,
 )
@@ -267,12 +268,35 @@ def test_api_get_is_limited_to_the_read_list(
 
 def test_api_get_reads_every_listed_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     http = routes()
-    for path in (CMDB_SYSTEM_VDOM, CMDB_SYSTEM_INTERFACE, MONITOR_SYSTEM_HA_PEER):
+    for path in (
+        CMDB_SYSTEM_VDOM,
+        CMDB_SYSTEM_INTERFACE,
+        MONITOR_SYSTEM_HA_PEER,
+        MONITOR_SYSTEM_INTERFACE,
+    ):
         http.routes[("GET", path)] = httpx.Response(200, json={"results": []})
     with make_device(monkeypatch, tmp_path, http) as dev:
         for path in sorted(READ_PATHS):
             dev.api_get(path)
     assert http.sent == [V2, *[("GET", p) for p in sorted(READ_PATHS)], OUT]
+
+
+def test_include_vlan_only_where_listed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    http = routes()
+    http.routes[("GET", MONITOR_SYSTEM_INTERFACE)] = httpx.Response(200, json={})
+    with make_device(monkeypatch, tmp_path, http) as dev:
+        dev.api_get(MONITOR_SYSTEM_INTERFACE, vdom="root", params={"include_vlan": "true"})
+        with pytest.raises(RequestNotAllowedError, match="include_vlan"):
+            dev.api_get(CMDB_SYSTEM_SETTINGS, vdom="root", params={"include_vlan": "true"})
+        with pytest.raises(RequestNotAllowedError, match="action"):
+            dev.api_get(MONITOR_SYSTEM_INTERFACE, params={"action": "x"})
+        with pytest.raises(ValueError, match="vdom="):
+            dev.api_get(MONITOR_SYSTEM_INTERFACE, params={"vdom": "root"})
+    assert http.sent == [
+        V2,
+        ("GET", f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom=root"),
+        OUT,
+    ]
 
 
 def test_empty_vdom_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

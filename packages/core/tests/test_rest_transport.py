@@ -1,5 +1,6 @@
 import logging
 import ssl
+from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
@@ -26,8 +27,10 @@ THINGS = ("GET", "/api/things")
 
 class DemoTransport(RESTTransport):
     session_requests: ClassVar[frozenset[tuple[str, str]]] = frozenset({LOGIN, LOGOUT})
-    read_paths: ClassVar[frozenset[str]] = frozenset({"/api/things"})
-    read_params: ClassVar[frozenset[str]] = frozenset({"scope"})
+    read_paths: ClassVar[Mapping[str, frozenset[str]]] = {
+        "/api/things": frozenset({"scope"}),
+        "/api/plain": frozenset(),
+    }
 
     def _login(self) -> None:
         assert self.credentials.password is not None
@@ -177,6 +180,13 @@ def test_get_outside_the_allowlist_is_never_sent(
     before = list(http.sent)
     with pytest.raises(RequestNotAllowedError):
         opened.get(path)
+    assert http.sent == before
+
+
+def test_params_are_allowed_per_path(opened: DemoTransport, http: FakeHTTP) -> None:
+    before = list(http.sent)
+    with pytest.raises(RequestNotAllowedError, match="scope"):
+        opened.get("/api/plain", params={"scope": "root"})
     assert http.sent == before
 
 

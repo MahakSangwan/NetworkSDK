@@ -35,11 +35,12 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `POST /logout` | On close; the only request carrying the CSRF token. |
 | `GET /api/v2/monitor/system/status` | `get_facts()`, `api_get()` |
 | `GET /api/v2/monitor/system/ha-peer` | `get_ha_members()`, `api_get()` |
+| `GET /api/v2/monitor/system/interface` | `api_get(..., vdom=..., params={"include_vlan": "true"})` |
 | `GET /api/v2/cmdb/system/vdom` | `api_get()` |
 | `GET /api/v2/cmdb/system/interface` | `api_get()` |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |
 
-The only query parameter is `vdom`. A rejected password is never retried and
+Every path takes `vdom`; `include_vlan` is allowed on `monitor/system/interface` only. A rejected password is never retried and
 never falls back to the legacy login: every failure counts towards the
 FortiGate's admin lockout.
 

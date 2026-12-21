@@ -3,8 +3,8 @@
 Every request goes through `_request()`, which refuses anything outside
 the allowlist the device package declares, before a byte is sent:
 
-- GET to a path in `read_paths`, with query parameters named in
-  `read_params` only, no body and no extra headers;
+- GET to a path in `read_paths`, with only the query parameters listed
+  for that path, no body and no extra headers;
 - the session requests in `session_requests` (method, path), e.g. login
   and logout, with the body and headers the subclass gives them.
 
@@ -87,10 +87,9 @@ class RESTTransport:
 
     #: Non-GET requests this transport may send, as (METHOD, path).
     session_requests: ClassVar[frozenset[tuple[str, str]]] = frozenset()
-    #: Paths GET may read, matched exactly.
-    read_paths: ClassVar[frozenset[str]] = frozenset()
-    #: Query parameter names GET may carry.
-    read_params: ClassVar[frozenset[str]] = frozenset()
+    #: Paths GET may read, matched exactly, each with the query parameter
+    #: names it may carry.
+    read_paths: ClassVar[Mapping[str, frozenset[str]]] = {}
     user_agent: ClassVar[str] = "netsdk"
 
     def __init__(
@@ -220,7 +219,7 @@ class RESTTransport:
                 raise RequestNotAllowedError(
                     f"GET {path!r} is not in the read allowlist; nothing was sent", host=self.host
                 )
-            unknown = sorted(set(params or {}) - self.read_params)
+            unknown = sorted(set(params or {}) - self.read_paths[path])
             if unknown:
                 raise RequestNotAllowedError(
                     f"GET {path}: query parameter(s) {', '.join(unknown)} not allowed; "

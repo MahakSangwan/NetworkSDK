@@ -1,7 +1,7 @@
 """Fortinet FortiGate device, reached over the FortiOS REST API (D55)."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
@@ -106,12 +106,15 @@ class FortiGate(Device):
             finally:
                 self._transport = None
 
-    def api_get(self, path: str, *, vdom: str | None = None) -> str:
+    def api_get(
+        self, path: str, *, vdom: str | None = None, params: Mapping[str, str] | None = None
+    ) -> str:
         """GET one REST API path and return the body text as received.
 
         The raw escape hatch for what getters don't cover, limited to the
-        allowlisted paths in `endpoints.READ_PATHS` while the only account
-        available can write (D55). `vdom` is sent as `?vdom=`.
+        allowlisted paths in `endpoints.READ_PATHS`, each with its own
+        query parameters, while the only account available can write (D55).
+        `vdom` is sent as `?vdom=`; other parameters go in `params`.
         """
         if self._transport is None or not self._transport.is_open:
             raise DeviceConnectionError(
@@ -119,8 +122,12 @@ class FortiGate(Device):
             )
         if vdom is not None and not vdom:
             raise ValueError("vdom must not be empty")
-        params = {"vdom": vdom} if vdom is not None else None
-        return self._transport.get(path, params=params)
+        if params is not None and "vdom" in params:
+            raise ValueError("pass the VDOM as vdom=, not in params")
+        query = dict(params or {})
+        if vdom is not None:
+            query["vdom"] = vdom
+        return self._transport.get(path, params=query or None)
 
     # -- getters ------------------------------------------------------------
 
