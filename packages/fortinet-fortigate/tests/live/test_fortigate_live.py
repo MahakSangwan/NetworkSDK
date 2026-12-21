@@ -16,11 +16,10 @@ agreed for these tests. All tests share one session; in order:
     test_get_ha_members:
       GET  /api/v2/monitor/system/status   (facts, to compare against)
       GET  /api/v2/monitor/system/ha-peer
-    test_interface_probe:
-      GET  /api/v2/cmdb/system/vdom
+    test_get_interfaces:
       GET  /api/v2/cmdb/system/interface
-      GET  /api/v2/monitor/system/interface?vdom=<each VDOM>
-      GET  /api/v2/monitor/system/interface?vdom=<each VDOM>&include_vlan=true
+      GET  /api/v2/monitor/system/interface?include_vlan=true&vdom=<each VDOM
+           that has interfaces>
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -61,7 +60,6 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
-    MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -247,105 +245,52 @@ def test_get_ha_members(shared: FortiGate) -> None:
         assert len(primaries) == 1, f"virtual cluster {vcluster}: {len(primaries)} primaries"
 
 
-def _json_type(value: Any) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "bool"
-    if isinstance(value, int | float):
-        return "number"
-    if isinstance(value, str):
-        return "string" if value else "empty string"
-    if isinstance(value, list):
-        return f"list of {len(value)}"
-    return "object"
-
-
-#: cmdb interface fields whose values are config words, safe to print.
-_CMDB_WORDS = ("type", "status", "speed", "mode", "role")
-#: monitor interface fields whose values are printed if they're short words.
-_MONITOR_WORDS = ("link", "duplex", "status", "type")
-_SECRET_FIELDS = ("password", "eap-password", "pptp-password")
-
-
-def _secret_kind(value: Any) -> str:
-    if value is None:
-        return "absent"
-    if not isinstance(value, str):
-        return _json_type(value)
-    if not value:
-        return "empty"
-    if value.startswith("ENC"):
-        return "ENC..."
-    if set(value) == {"*"}:
-        return "asterisks"
-    return "other"
-
-
-def _monitor_entries(results: Any) -> list[dict[str, Any]]:
-    if isinstance(results, dict):
-        return [v for v in results.values() if isinstance(v, dict)]
-    if isinstance(results, list):
-        return [v for v in results if isinstance(v, dict)]
-    return []
-
-
-def _print_monitor(label: str, data: dict[str, Any], cmdb_names: set[str]) -> None:
-    results = data.get("results")
-    entries = _monitor_entries(results)
-    keyed = isinstance(results, dict)
-    names: set[Any] = (
-        set(results) if isinstance(results, dict) else {e.get("name") for e in entries}
-    )
-    print(
-        f"    {label}: status={data.get('status')} results: {_results_shape(data)}"
-        f"{' keyed by name' if keyed else ''}, entries: {len(entries)}, "
-        f"names in cmdb: {len(names & cmdb_names)}/{len(names)}"
-    )
-    if not entries:
-        return
-    keys = sorted({k for e in entries for k in e})
-    print(f"      keys ({len(keys)}):")
-    for key in keys:
-        values = [e[key] for e in entries if key in e]
-        types = sorted({_json_type(v) for v in values})
-        shown = ", ".join(types)
-        bools = [v for v in values if isinstance(v, bool)]
-        if bools:
-            shown += f" (true {bools.count(True)}, false {bools.count(False)})"
-        if key in _MONITOR_WORDS:
-            words = sorted(
-                {str(v) for v in values if isinstance(v, str | int) and len(str(v)) <= 12}
-            )
-            shown += f" values: {words[:12]}"
-        print(f"        {key}: {shown} [{len(values)}/{len(entries)}]")
-
-
 @needs_device
-def test_interface_probe(shared: FortiGate) -> None:
-    # Counts, key names, JSON types and config words only: no interface
-    # names, addresses, MACs, descriptions or VDOM names.
-    vdom_rows = _envelope(shared.api_get(CMDB_SYSTEM_VDOM)).get("results")
-    assert isinstance(vdom_rows, list)
-    vdoms = [row["name"] for row in vdom_rows if isinstance(row, dict) and row.get("name")]
-    cmdb = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE)).get("results")
-    assert isinstance(cmdb, list)
-    rows = [r for r in cmdb if isinstance(r, dict)]
-    cmdb_names = {r["name"] for r in rows if isinstance(r.get("name"), str)}
-    print(f"\ninterface probe: {len(vdoms)} VDOM(s), {len(rows)} cmdb interfaces")
-    for field in _CMDB_WORDS:
-        counts = Counter(str(r.get(field)) for r in rows)
-        print(f"  cmdb {field}: {dict(sorted(counts.items()))}")
-    for field in _SECRET_FIELDS:
-        counts = Counter(_secret_kind(r.get(field)) for r in rows)
-        print(f"  cmdb {field}: {dict(sorted(counts.items()))}")
-    for i, vdom in enumerate(vdoms):
-        in_vdom = sum(1 for r in rows if r.get("vdom") == vdom)
-        print(f"  VDOM #{i + 1} ({in_vdom} cmdb interfaces):")
-        for label, params in (("monitor", None), ("monitor+vlan", {"include_vlan": "true"})):
-            try:
-                body = shared.api_get(MONITOR_SYSTEM_INTERFACE, vdom=vdom, params=params)
-            except NetSDKError as exc:
-                print(f"    {label}: {type(exc).__name__}: {exc.message}")
-                continue
-            _print_monitor(label, _envelope(body), cmdb_names)
+def test_get_interfaces(shared: FortiGate) -> None:
+    # Counts and config words only: no names, MACs, descriptions or VDOM names.
+    interfaces = shared.get_interfaces()
+    vdoms = {i.vdom for i in interfaces}
+    print(f"\ninterfaces: {len(interfaces)} in {len(vdoms)} VDOM(s)")
+    by_type: dict[str, list[Any]] = {}
+    for iface in interfaces:
+        by_type.setdefault(str(iface.type), []).append(iface)
+    for kind, group in sorted(by_type.items()):
+        oper = Counter(str(i.oper_up) for i in group)
+        speeds = sorted({i.speed for i in group if i.speed is not None})
+        print(
+            f"  {kind}: {len(group)}; enabled {sum(i.enabled for i in group)}; "
+            f"oper_up {dict(sorted(oper.items()))}; "
+            f"mac {sum(i.mac_address is not None for i in group)}; "
+            f"duplex {dict(sorted(Counter(str(i.duplex) for i in group).items()))}; "
+            f"speeds kbit/s {speeds[:8]}"
+        )
+    vlans = [i for i in interfaces if i.type == "vlan"]
+    names = {i.name for i in interfaces}
+    complete = sum(i.vlan_id is not None and i.parent is not None for i in vlans)
+    known_parent = sum(i.parent in names for i in vlans)
+    print(
+        f"  vlans with id and parent: {complete}/{len(vlans)}; "
+        f"parent configured: {known_parent}/{len(vlans)}"
+    )
+    # Monitor speed unit: an up link with a forced speed must report that speed.
+    forced = [
+        i for i in interfaces if i.oper_up and i.configured_speed and i.configured_speed != "auto"
+    ]
+    pairs = Counter(f"{i.configured_speed}->{i.speed}" for i in forced)
+    print(f"  up links with a forced speed (configured->reported): {dict(sorted(pairs.items()))}")
+    for i in forced:
+        assert (
+            i.speed == int(str(i.configured_speed).removesuffix("full").removesuffix("half")) * 1000
+        )
+
+    raw = shared.get_interfaces_raw()
+    cmdb_rows = _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
+    secrets = Counter(
+        "masked" if v and set(v) == {"*"} else "empty" if v == "" else "OTHER"
+        for row in cmdb_rows
+        for k, v in row.items()
+        if isinstance(v, str) and any(w in k.lower() for w in ("password", "secret", "psk"))
+    )
+    print(f"  raw secret fields: {dict(sorted(secrets.items()))}; monitor reads: {len(raw) - 1}")
+    assert "OTHER" not in secrets
+    assert len(raw) - 1 == len(vdoms)

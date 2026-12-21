@@ -22,6 +22,7 @@ with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
 |---|---|---|
 | `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`, `FortiGate-VM64-AZURE`), serial, version (`v7.6.8`), build, `virtual` (FortiGate-VM or hardware). The unit the session reaches (in a cluster, see `get_ha_members()`). No uptime. |
 | `get_ha_members()` | `GET /api/v2/monitor/system/ha-peer` | Every HA cluster unit, this one included: serial, hostname, priority, virtual cluster, `primary`, `local`. Empty when standalone. |
+| `get_interfaces()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` per VDOM | Every configured interface: admin state, description, MTU, VDOM, type, alias, role, VLAN ID and parent; link state, MAC, speed and duplex from the monitor. Tunnels have no link state (`oper_up` None). `get_interfaces_raw()` masks password, secret and PSK values with `*`. |
 
 ## What it sends
 
@@ -35,9 +36,9 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `POST /logout` | On close; the only request carrying the CSRF token. |
 | `GET /api/v2/monitor/system/status` | `get_facts()`, `api_get()` |
 | `GET /api/v2/monitor/system/ha-peer` | `get_ha_members()`, `api_get()` |
-| `GET /api/v2/monitor/system/interface` | `api_get(..., vdom=..., params={"include_vlan": "true"})` |
+| `GET /api/v2/monitor/system/interface` | `get_interfaces()`, `api_get(..., vdom=..., params={"include_vlan": "true"})` |
 | `GET /api/v2/cmdb/system/vdom` | `api_get()` |
-| `GET /api/v2/cmdb/system/interface` | `api_get()` |
+| `GET /api/v2/cmdb/system/interface` | `get_interfaces()`, `api_get()` |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |
 
 Every path takes `vdom`; `include_vlan` is allowed on `monitor/system/interface` only. A rejected password is never retried and

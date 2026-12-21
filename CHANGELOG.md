@@ -4,6 +4,20 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
+## Unreleased
+
+### Changed
+
+- **core, `Interface.oper_up`** is now `bool | None`: None when the device
+  reports no link state for that interface (FortiGate tunnels). IOS and
+  NX-OS still always set it. Code that tests `iface.oper_up is False`
+  should decide what None means for it.
+
+### Added
+
+- **fortinet-fortigate** (new package, REST API, D55): `get_facts()`,
+  `get_ha_members()`, `get_interfaces()`.
+
 ## 0.1.4 (2026-12-15)
 
 ### Added

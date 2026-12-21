@@ -3,7 +3,11 @@
 from importlib.metadata import version
 
 from netsdk.fortinet.fortigate.device import FortiGate
-from netsdk.fortinet.fortigate.models import FortiGateFacts, FortiGateHAMember
+from netsdk.fortinet.fortigate.models import (
+    FortiGateFacts,
+    FortiGateHAMember,
+    FortiGateInterface,
+)
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
 
 # From the installed package, so it always matches pyproject.toml.
@@ -15,5 +19,6 @@ __all__ = [
     "FortiGate",
     "FortiGateFacts",
     "FortiGateHAMember",
+    "FortiGateInterface",
     "FortiGateRESTTransport",
 ]

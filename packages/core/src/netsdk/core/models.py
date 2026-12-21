@@ -47,8 +47,9 @@ class Interface(NetSDKModel):
     description: str | None = None
     #: Administratively enabled (not shut down).
     enabled: bool
-    #: Operationally up (line protocol up).
-    oper_up: bool
+    #: Operationally up (line protocol up). None when the device reports no
+    #: link state for the interface (FortiGate tunnels, D58).
+    oper_up: bool | None
     mac_address: MacAddress | None = None
     mtu: int | None = Field(default=None, gt=0)
     #: Speed the device reports, in kbit/s: negotiated, or configured on a port

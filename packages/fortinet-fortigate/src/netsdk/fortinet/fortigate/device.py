@@ -10,9 +10,26 @@ from typing import ClassVar
 from netsdk.core import Credentials, Device, DeviceConnectionError, NetSDKError
 from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
 from netsdk.core.transports.rest import Verify
-from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_HA_PEER, MONITOR_SYSTEM_STATUS
-from netsdk.fortinet.fortigate.models import FortiGateFacts, FortiGateHAMember
-from netsdk.fortinet.fortigate.parsers import parse_ha_peer, parse_system_status
+from netsdk.fortinet.fortigate.endpoints import (
+    CMDB_SYSTEM_INTERFACE,
+    MONITOR_SYSTEM_HA_PEER,
+    MONITOR_SYSTEM_INTERFACE,
+    MONITOR_SYSTEM_STATUS,
+)
+from netsdk.fortinet.fortigate.models import (
+    FortiGateFacts,
+    FortiGateHAMember,
+    FortiGateInterface,
+)
+from netsdk.fortinet.fortigate.parsers import (
+    check_masked,
+    envelope,
+    mask_secrets,
+    monitor_interface_key,
+    parse_ha_peer,
+    parse_interfaces,
+    parse_system_status,
+)
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
 
 log = logging.getLogger(__name__)
@@ -150,6 +167,38 @@ class FortiGate(Device):
 
     def get_ha_members_raw(self) -> dict[str, str]:
         return {MONITOR_SYSTEM_HA_PEER: self.api_get(MONITOR_SYSTEM_HA_PEER)}
+
+    def get_interfaces(self) -> list[FortiGateInterface]:
+        """Every configured interface of every VDOM, with admin state,
+        description, MTU, VDOM, type, VLAN, and the live link state, MAC,
+        speed and duplex where FortiOS reports them (not for tunnels)."""
+        raw = self.get_interfaces_raw()
+        prefix = f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom="
+        monitors = {
+            key.removeprefix(prefix): text for key, text in raw.items() if key.startswith(prefix)
+        }
+        with self._attributed():
+            return parse_interfaces(raw[CMDB_SYSTEM_INTERFACE], monitors)
+
+    def get_interfaces_raw(self) -> dict[str, str]:
+        """The configuration read, with every password, secret and PSK value
+        masked to `*` of the same length, then one monitor read per VDOM
+        that has interfaces (`include_vlan=true`)."""
+        cmdb = mask_secrets(self.api_get(CMDB_SYSTEM_INTERFACE))
+        with self._attributed():
+            check_masked(cmdb, CMDB_SYSTEM_INTERFACE)
+            rows = envelope(cmdb, CMDB_SYSTEM_INTERFACE).get("results")
+        vdoms = sorted(
+            {r["vdom"] for r in rows if isinstance(r, dict) and isinstance(r.get("vdom"), str)}
+            if isinstance(rows, list)
+            else set()
+        )
+        raw = {CMDB_SYSTEM_INTERFACE: cmdb}
+        for vdom in vdoms:
+            raw[monitor_interface_key(vdom)] = self.api_get(
+                MONITOR_SYSTEM_INTERFACE, vdom=vdom, params={"include_vlan": "true"}
+            )
+        return raw
 
     @contextmanager
     def _attributed(self) -> Iterator[None]:

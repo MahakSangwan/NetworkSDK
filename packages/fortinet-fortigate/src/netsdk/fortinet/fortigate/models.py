@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from netsdk.core import Facts, NetSDKModel
+from netsdk.core import Facts, Interface, NetSDKModel
 
 
 class FortiGateFacts(Facts):
@@ -49,3 +49,26 @@ class FortiGateHAMember(NetSDKModel):
     primary: bool
     #: The unit this session is connected to.
     local: bool
+
+
+class FortiGateInterface(Interface):
+    """Interface plus what FortiOS adds (D58).
+
+    Configuration from `cmdb/system/interface`; `oper_up`, MAC, and speed
+    and duplex of an up link from `monitor/system/interface`. Interfaces
+    the monitor doesn't list (tunnels) have `oper_up` None and no MAC.
+    """
+
+    #: VDOM the interface belongs to.
+    vdom: str = Field(min_length=1)
+    #: As configured: "physical", "vlan", "aggregate", "tunnel", "loopback", ...
+    type: str | None = None
+    alias: str | None = None
+    #: "lan", "wan", "dmz", "undefined".
+    role: str | None = None
+    #: 802.1Q ID of a VLAN interface.
+    vlan_id: int | None = Field(default=None, ge=1, le=4094)
+    #: Interface a VLAN interface rides on.
+    parent: str | None = None
+    #: Speed setting as configured: "auto", "10000full", ...
+    configured_speed: str | None = None

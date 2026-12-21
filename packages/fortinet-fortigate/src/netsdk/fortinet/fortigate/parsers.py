@@ -7,11 +7,23 @@ never values.
 
 import json
 import logging
+import re
+from collections.abc import Mapping
 from typing import Any
 
 from netsdk.core import ParseError
-from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_HA_PEER, MONITOR_SYSTEM_STATUS
-from netsdk.fortinet.fortigate.models import FortiGateFacts, FortiGateHAMember
+from netsdk.core.formats import Duplex
+from netsdk.fortinet.fortigate.endpoints import (
+    CMDB_SYSTEM_INTERFACE,
+    MONITOR_SYSTEM_HA_PEER,
+    MONITOR_SYSTEM_INTERFACE,
+    MONITOR_SYSTEM_STATUS,
+)
+from netsdk.fortinet.fortigate.models import (
+    FortiGateFacts,
+    FortiGateHAMember,
+    FortiGateInterface,
+)
 
 log = logging.getLogger(__name__)
 
@@ -164,3 +176,149 @@ def parse_ha_peer(text: str) -> list[FortiGateHAMember]:
                     "%s: virtual cluster %s has %d primary units", path, vcluster, primaries
                 )
     return members
+
+
+# -- interfaces (D58) -----------------------------------------------------------
+
+#: JSON keys whose values are secrets: any key naming a password, secret or PSK.
+_SECRET_KEY = r'"(?P<key>[A-Za-z0-9_-]*(?:password|secret|psk)[A-Za-z0-9_-]*)"'
+_SECRET_RE = re.compile(_SECRET_KEY + r'(?P<sep>\s*:\s*)"(?P<value>(?:[^"\\]|\\.)*)"', re.I)
+_SECRET_NAME_RE = re.compile(r"password|secret|psk", re.I)
+_CONFIGURED_SPEED_RE = re.compile(r"^(?P<mbps>\d+)(?P<duplex>full|half)$")
+#: Monitor `duplex`: 1 is full; 0 is seen on links that are up on VMs, so it
+#: means "not reported", never half.
+_MONITOR_FULL_DUPLEX = 1
+
+
+def mask_secrets(text: str) -> str:
+    """Replace every character of each secret-named JSON string value with
+    `*`, keeping its length; everything else stays as received."""
+
+    def mask(match: re.Match[str]) -> str:
+        return f'"{match["key"]}"{match["sep"]}"{"*" * len(match["value"])}"'
+
+    return _SECRET_RE.sub(mask, text)
+
+
+def check_masked(text: str, path: str) -> None:
+    """Raise unless every secret-named string in the JSON is empty or `*`."""
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                if _SECRET_NAME_RE.search(key) and isinstance(inner, str) and set(inner) - {"*"}:
+                    raise ParseError(f"{path}: field {key!r} is not masked")
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+
+    try:
+        walk(json.loads(text))
+    except ValueError as exc:
+        raise ParseError(f"{path}: response is not JSON") from exc
+
+
+def monitor_interface_key(vdom: str) -> str:
+    """Raw-output key of one VDOM's monitor read, as the request is sent."""
+    return f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom={vdom}"
+
+
+def _configured_speed(value: str | None, name: str) -> tuple[int | None, Duplex | None]:
+    if value is None or value == "auto":
+        return None, None
+    match = _CONFIGURED_SPEED_RE.match(value)
+    if match is None:
+        log.warning(
+            "%s: interface %s: unknown speed setting %r", CMDB_SYSTEM_INTERFACE, name, value
+        )
+        return None, None
+    duplex: Duplex = "full" if match["duplex"] == "full" else "half"
+    return int(match["mbps"]) * 1_000, duplex
+
+
+def _monitor_entries(text: str, path: str) -> dict[str, dict[str, Any]]:
+    data = envelope(text, path)
+    results = data.get("results")
+    if not isinstance(results, dict):
+        raise ParseError(f"{path}: 'results' is not an object")
+    entries = {}
+    for name, entry in results.items():
+        if not isinstance(entry, dict):
+            raise ParseError(f"{path}: an interface entry is not an object")
+        entries[name] = entry
+    return entries
+
+
+def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[FortiGateInterface]:
+    """`cmdb/system/interface` plus each VDOM's `monitor/system/interface`
+    (`include_vlan=true`), joined by name; `monitor_texts` maps VDOM to body."""
+    cmdb_path = CMDB_SYSTEM_INTERFACE
+    data = envelope(cmdb_text, cmdb_path)
+    rows = data.get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{cmdb_path}: 'results' is not a list")
+    live: dict[str, dict[str, Any]] = {}
+    for text in monitor_texts.values():
+        live.update(_monitor_entries(text, MONITOR_SYSTEM_INTERFACE))
+
+    interfaces = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ParseError(f"{cmdb_path}: an interface is not an object")
+        name = required_text(row, "name", cmdb_path)
+        status = row.get("status")
+        if status not in ("up", "down"):
+            raise ParseError(f"{cmdb_path}: interface {name}: 'status' is not up/down")
+        state = live.pop(name, None)
+        link = state.get("link") if state is not None else None
+        if link is not None and not isinstance(link, bool):
+            raise ParseError(
+                f"{MONITOR_SYSTEM_INTERFACE}: interface {name}: 'link' is not true/false"
+            )
+
+        configured = optional_text(row, "speed")
+        speed, duplex = _configured_speed(configured, name)
+        if state is not None and link:
+            live_speed = state.get("speed")
+            if (
+                isinstance(live_speed, int | float)
+                and not isinstance(live_speed, bool)
+                and live_speed > 0
+            ):
+                speed = int(live_speed * 1_000)
+            if state.get("duplex") == _MONITOR_FULL_DUPLEX:
+                duplex = "full"
+
+        mac = None
+        if state is not None and isinstance(state.get("mac"), str) and state["mac"]:
+            mac = state["mac"]
+        vlan_id = row.get("vlanid") if row.get("type") == "vlan" else None
+        mtu = row.get("mtu")
+
+        interfaces.append(
+            FortiGateInterface(
+                name=name,
+                description=optional_text(row, "description"),
+                enabled=status == "up",
+                oper_up=link,
+                mac_address=mac,
+                mtu=mtu if isinstance(mtu, int) and not isinstance(mtu, bool) and mtu > 0 else None,
+                speed=speed,
+                duplex=duplex,
+                vdom=required_text(row, "vdom", cmdb_path),
+                type=optional_text(row, "type"),
+                alias=optional_text(row, "alias"),
+                role=optional_text(row, "role"),
+                vlan_id=vlan_id if isinstance(vlan_id, int) and 1 <= vlan_id <= 4094 else None,
+                parent=optional_text(row, "interface") if row.get("type") == "vlan" else None,
+                configured_speed=configured,
+            )
+        )
+    if live:
+        log.warning(
+            "%s: %d interface(s) in the monitor but not in the configuration; ignored",
+            MONITOR_SYSTEM_INTERFACE,
+            len(live),
+        )
+    return interfaces

@@ -6,7 +6,7 @@ getters without hardware.
 """
 
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -99,18 +99,23 @@ class FakeCLI:
         return conn
 
 
+#: A FakeHTTP route: one response, responses in order, or a function.
+type Route = httpx.Response | list[httpx.Response] | Callable[[httpx.Request], httpx.Response]
+
+
 class FakeHTTP:
     """Fake device API: records every request, answers from a route table.
 
-    `routes` maps `(METHOD, path)` to a reply, or to a list of replies used
-    in order (the last one repeats). A request without a route fails the
-    test with an AssertionError, after being recorded. Pass `transport` to
+    `routes` maps `(METHOD, path)` to a reply, to a list of replies used in
+    order (the last one repeats), or to a function of the request. A
+    request without a route fails the test with an AssertionError, after
+    being recorded. Pass `transport` to
     a REST transport's `http_transport`. Needs httpx (`netsdk-core[rest]`).
     """
 
     def __init__(
         self,
-        routes: "dict[tuple[str, str], httpx.Response | list[httpx.Response]] | None" = None,
+        routes: Mapping[tuple[str, str], Route] | None = None,
     ) -> None:
         import httpx
 
@@ -131,6 +136,8 @@ class FakeHTTP:
         if key not in self.routes:
             raise AssertionError(f"unexpected request: {request.method} {request.url}")
         reply = self.routes[key]
+        if callable(reply):
+            return reply(request)
         if isinstance(reply, list):
             index = self._served.get(key, 0)
             self._served[key] = index + 1

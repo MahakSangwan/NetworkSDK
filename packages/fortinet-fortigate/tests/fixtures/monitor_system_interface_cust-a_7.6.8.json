@@ -1,0 +1,32 @@
+{
+  "http_method": "GET",
+  "results": {
+    "cust-a-v100": {
+      "id": "cust-a-v100",
+      "name": "cust-a-v100",
+      "alias": "",
+      "mac": "00:09:0f:aa:00:04",
+      "ip": "0.0.0.0",
+      "mask": 0,
+      "link": true,
+      "speed": 20000,
+      "duplex": 1,
+      "tx_packets": 1,
+      "rx_packets": 1,
+      "tx_bytes": 1,
+      "rx_bytes": 1,
+      "tx_errors": 0,
+      "rx_errors": 0,
+      "interface": "agg1",
+      "vlanid": 100
+    }
+  },
+  "vdom": "CUST-A",
+  "path": "system",
+  "name": "interface",
+  "action": "",
+  "status": "success",
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}
