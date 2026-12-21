@@ -11,7 +11,8 @@ shadowing builtins such as `ConnectionError` and `TimeoutError`.
     ├── DeviceTimeoutError
     ├── CommandError
     ├── ParseError
-    └── NotSupportedError
+    ├── NotSupportedError
+    └── RequestNotAllowedError
 """
 
 
@@ -71,3 +72,12 @@ class ParseError(NetSDKError):
 
 class NotSupportedError(NetSDKError):
     """The device, OS version or platform does not support the operation."""
+
+
+class RequestNotAllowedError(NetSDKError):
+    """A request is outside the transport's allowlist; nothing was sent.
+
+    REST transports only send the GETs and session requests (login, logout)
+    their device package lists (D55). Anything else is refused before it
+    leaves the process.
+    """

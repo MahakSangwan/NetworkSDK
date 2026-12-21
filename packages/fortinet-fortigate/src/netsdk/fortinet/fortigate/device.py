@@ -1,0 +1,111 @@
+"""Fortinet FortiGate device, reached over the FortiOS REST API (D55)."""
+
+import logging
+from os import PathLike
+from pathlib import Path
+from typing import ClassVar
+
+from netsdk.core import Credentials, Device, DeviceConnectionError
+from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
+from netsdk.core.transports.rest import Verify
+from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
+
+log = logging.getLogger(__name__)
+
+
+class FortiGate(Device):
+    """A FortiGate firewall, read through its REST API with a session login.
+
+    Only the requests listed in `netsdk.fortinet.fortigate.endpoints` can be
+    sent; everything else raises `RequestNotAllowedError` before leaving the
+    process (D55).
+
+    `verify` is `True` (system CAs), a CA bundle path, or `False` to skip
+    certificate verification (logged as a warning). `auth` picks the login:
+    `"v2"` (FortiOS 7.6.3+), `"legacy"` (`/logincheck`, older FortiOS), or
+    `"auto"`: v2, falling back to legacy only if the v2 endpoint doesn't
+    exist. A rejected password is never retried.
+    """
+
+    transport_class: ClassVar[type[FortiGateRESTTransport]] = FortiGateRESTTransport
+
+    def __init__(
+        self,
+        host: str,
+        credentials: Credentials,
+        *,
+        port: int = 443,
+        timeout: float = 30.0,
+        session_log_dir: str | PathLike[str] = DEFAULT_SESSION_LOG_DIR,
+        verify: Verify = True,
+        auth: AuthMode = "auto",
+    ) -> None:
+        super().__init__(
+            host, credentials, port=port, timeout=timeout, session_log_dir=session_log_dir
+        )
+        if credentials.password is None:
+            raise ValueError("FortiGate login needs a password")
+        if auth not in ("auto", "v2", "legacy"):
+            raise ValueError("auth must be 'auto', 'v2' or 'legacy'")
+        self.verify = verify
+        self.auth = auth
+        self._transport: FortiGateRESTTransport | None = None
+        self._session_log: Path | None = None
+        self._warned_verify = False
+
+    @property
+    def is_open(self) -> bool:
+        return self._transport is not None and self._transport.is_open
+
+    @property
+    def auth_method(self) -> AuthMethod | None:
+        """`"v2"` or `"legacy"`: how the open session logged in."""
+        return self._transport.auth_method if self._transport is not None else None
+
+    @property
+    def session_log(self) -> Path | None:
+        """Log file of the current or most recent session, also after close()
+        or a failed open(). None until open() is first called."""
+        return self._session_log
+
+    def open(self) -> None:
+        if self.is_open:
+            return
+        if self.verify is False and not self._warned_verify:
+            log.warning("%s: TLS certificate verification is off", self.host)
+            self._warned_verify = True
+        self._session_log = self.new_session_log_path()
+        transport = self.transport_class(
+            self.host,
+            self.credentials,
+            session_log=self._session_log,
+            port=self.port or 443,
+            timeout=self.timeout,
+            verify=self.verify,
+            auth=self.auth,
+        )
+        transport.open()
+        self._transport = transport
+
+    def close(self) -> None:
+        if self._transport is not None:
+            try:
+                self._transport.close()
+            finally:
+                self._transport = None
+
+    def api_get(self, path: str, *, vdom: str | None = None) -> str:
+        """GET one REST API path and return the body text as received.
+
+        The raw escape hatch for what getters don't cover, limited to the
+        allowlisted paths in `endpoints.READ_PATHS` while the only account
+        available can write (D55). `vdom` is sent as `?vdom=`.
+        """
+        if self._transport is None or not self._transport.is_open:
+            raise DeviceConnectionError(
+                "device is not open; call open() or use it as a context manager", host=self.host
+            )
+        if vdom is not None and not vdom:
+            raise ValueError("vdom must not be empty")
+        params = {"vdom": vdom} if vdom is not None else None
+        return self._transport.get(path, params=params)

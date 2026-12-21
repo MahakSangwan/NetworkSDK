@@ -23,6 +23,7 @@ from netsdk.core.exceptions import (
     NetSDKError,
     NotSupportedError,
     ParseError,
+    RequestNotAllowedError,
 )
 from netsdk.core.formats import Duplex, MacAddress
 from netsdk.core.models import (
@@ -73,6 +74,7 @@ __all__ = [
     "NetSDKModel",
     "NotSupportedError",
     "ParseError",
+    "RequestNotAllowedError",
     "StackMember",
     "SupportsFacts",
     "SupportsIPAddresses",

@@ -44,6 +44,13 @@ through `SSHTransport._write`; unit tests assert the exact `writes` list of
 the fake connection. Never call netmiko helpers that write on their own
 (`send_command`, `find_prompt`, `is_alive`, `enable`, ...).
 
+## FortiGate rule (D55)
+
+The FortiGate account can write. Every request goes through
+`RESTTransport._request()` and its allowlist (`endpoints.py`): GET to listed
+paths with `vdom` only, plus login/logout. Adding a path means naming it to
+Mahak first. Never test failed logins live (strict lockout).
+
 ## Commands
 
 ```
@@ -60,6 +67,7 @@ each `tests/live/` module):
 ```
 uv run pytest -m live -s packages/cisco-ios/tests/live
 uv run pytest -m live -s packages/cisco-nxos/tests/live
+uv run pytest -m live -s packages/fortinet-fortigate/tests/live
 ```
 
 ## Releases (D49)

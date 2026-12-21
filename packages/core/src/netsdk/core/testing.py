@@ -1,4 +1,5 @@
-"""Test helpers for netsdk packages: a scripted fake CLI for SSH transports.
+"""Test helpers for netsdk packages: a scripted fake CLI for SSH transports
+and a recording fake HTTP server for REST transports.
 
 Shipped in core so every device package can unit-test its transport and
 getters without hardware.
@@ -7,6 +8,10 @@ getters without hardware.
 from collections import deque
 from collections.abc import Callable, Iterable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import httpx
 
 
 class FakeConnection:
@@ -92,3 +97,42 @@ class FakeCLI:
         )
         self.conn = conn
         return conn
+
+
+class FakeHTTP:
+    """Fake device API: records every request, answers from a route table.
+
+    `routes` maps `(METHOD, path)` to a reply, or to a list of replies used
+    in order (the last one repeats). A request without a route fails the
+    test with an AssertionError, after being recorded. Pass `transport` to
+    a REST transport's `http_transport`. Needs httpx (`netsdk-core[rest]`).
+    """
+
+    def __init__(
+        self,
+        routes: "dict[tuple[str, str], httpx.Response | list[httpx.Response]] | None" = None,
+    ) -> None:
+        import httpx
+
+        self.routes = dict(routes or {})
+        self.requests: list[httpx.Request] = []
+        self._served: dict[tuple[str, str], int] = {}
+        self.transport = httpx.MockTransport(self._handle)
+
+    @property
+    def sent(self) -> list[tuple[str, str]]:
+        """Every request as `(METHOD, path?query)`, in order."""
+        return [(r.method, r.url.raw_path.decode("ascii")) for r in self.requests]
+
+    def _handle(self, request: "httpx.Request") -> "httpx.Response":
+        request.read()
+        self.requests.append(request)
+        key = (request.method, request.url.path)
+        if key not in self.routes:
+            raise AssertionError(f"unexpected request: {request.method} {request.url}")
+        reply = self.routes[key]
+        if isinstance(reply, list):
+            index = self._served.get(key, 0)
+            self._served[key] = index + 1
+            return reply[min(index, len(reply) - 1)]
+        return reply

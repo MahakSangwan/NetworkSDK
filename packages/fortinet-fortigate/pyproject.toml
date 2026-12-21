@@ -1,0 +1,24 @@
+[project]
+name = "netsdk-fortinet-fortigate"
+version = "0.1.4"
+description = "netsdk SDK for Fortinet FortiGate firewalls (FortiOS REST API)"
+readme = "README.md"
+authors = [
+    { name = "Mahak", email = "mousamsangwan1@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    # REST API over httpx only (D55): no netmiko, no Genie.
+    "netsdk-core[rest]>=0.1.4,<0.2",  # RESTTransport (D55)
+]
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# PEP 420 namespace package: src/netsdk/ and src/netsdk/fortinet/ have no __init__.py.
+module-name = "netsdk.fortinet.fortigate"
+
+[tool.uv.sources]
+netsdk-core = { workspace = true }
