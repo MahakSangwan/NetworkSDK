@@ -13,6 +13,9 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/settings    no vdom: which VDOM is the default
     test_get_facts:
       GET  /api/v2/monitor/system/status
+    test_ha_peer_probe:
+      GET  /api/v2/monitor/system/status   (facts, to compare against)
+      GET  /api/v2/monitor/system/ha-peer  shape, key names and types, booleans
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -53,6 +56,7 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
+    MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -213,3 +217,53 @@ def test_get_facts(shared: FortiGate) -> None:
     assert facts.vendor == "Fortinet"
     assert facts.model == f"{facts.model_name}-{facts.model_number}"
     assert facts.virtual is not None, "VM signals disagree: see the warning"
+
+
+def _json_type(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int | float):
+        return "number"
+    if isinstance(value, str):
+        return "string" if value else "empty string"
+    if isinstance(value, list):
+        return f"list of {len(value)}"
+    return "object"
+
+
+@needs_device
+def test_ha_peer_probe(shared: FortiGate) -> None:
+    # Shapes only: key names, JSON types, booleans; never strings or numbers.
+    facts = shared.get_facts()
+    print("\nHA peer probe:")
+    try:
+        data = _envelope(shared.api_get(MONITOR_SYSTEM_HA_PEER))
+    except NetSDKError as exc:
+        print(f"  {type(exc).__name__}: {exc.message}")
+        return
+    print(f"  envelope keys: {', '.join(sorted(data))}")
+    print(f"  status={data.get('status')} http_status={data.get('http_status')}")
+    results = data.get("results")
+    print(f"  results: {_results_shape(data)}")
+    members = results if isinstance(results, list) else [results] if results else []
+    for i, member in enumerate(members):
+        if not isinstance(member, dict):
+            print(f"  #{i + 1}: {_json_type(member)}")
+            continue
+        print(f"  #{i + 1}: {len(member)} keys")
+        for key in sorted(member):
+            value = member[key]
+            shown = str(value).lower() if isinstance(value, bool) else _json_type(value)
+            if isinstance(value, dict | list):
+                inner = value if isinstance(value, dict) else (value[0] if value else {})
+                if isinstance(inner, dict) and inner:
+                    shown += f" (keys: {', '.join(sorted(inner))})"
+            print(f"      {key}: {shown}")
+        same_serial = [k for k, v in member.items() if v == facts.serial_number]
+        same_host = [k for k, v in member.items() if v == facts.hostname]
+        print(
+            f"      equals facts serial in: {same_serial or '-'}; "
+            f"equals facts hostname in: {same_host or '-'}"
+        )

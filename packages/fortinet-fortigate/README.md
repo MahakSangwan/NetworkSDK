@@ -32,7 +32,8 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `POST /api/v2/authentication` | Login (FortiOS 6.4.2+, required from 7.6.3), JSON `username`/`password`/`ack_pre_disclaimer`/`ack_post_disclaimer` (the last two only with `accept_disclaimers`, the default). |
 | `POST /logincheck` | Login with `auth="legacy"`, or `auth="auto"` when the v2 endpoint answers 404/405. |
 | `POST /logout` | On close; the only request carrying the CSRF token. |
-| `GET /api/v2/monitor/system/status` | `api_get()` |
+| `GET /api/v2/monitor/system/status` | `get_facts()`, `api_get()` |
+| `GET /api/v2/monitor/system/ha-peer` | `api_get()` |
 | `GET /api/v2/cmdb/system/vdom` | `api_get()` |
 | `GET /api/v2/cmdb/system/interface` | `api_get()` |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |
