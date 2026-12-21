@@ -20,7 +20,7 @@ with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
 
 | Getter | Endpoints | Notes |
 |---|---|---|
-| `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`), serial, version (`v7.6.8`), build. The unit the session reaches: the primary in an HA cluster. No uptime. |
+| `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`, `FortiGate-VM64-AZURE`), serial, version (`v7.6.8`), build, `virtual` (FortiGate-VM or hardware). The unit the session reaches: the primary in an HA cluster. No uptime. |
 
 ## What it sends
 

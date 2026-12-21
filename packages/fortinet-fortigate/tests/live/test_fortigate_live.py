@@ -212,3 +212,4 @@ def test_get_facts(shared: FortiGate) -> None:
     print("\n".join(f"{name}: {value}" for name, value in shown.items()))
     assert facts.vendor == "Fortinet"
     assert facts.model == f"{facts.model_name}-{facts.model_number}"
+    assert facts.virtual is not None, "VM signals disagree: see the warning"

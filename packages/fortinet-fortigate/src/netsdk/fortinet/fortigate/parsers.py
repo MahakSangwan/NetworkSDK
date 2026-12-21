@@ -48,6 +48,28 @@ def optional_text(data: dict[str, Any], key: str) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
+def is_virtual(serial: str, model_code: str | None, model_number: str) -> bool | None:
+    """FortiGate-VM or hardware, from how FortiOS names VMs.
+
+    True only when every signal says VM, False only when none does; a
+    missing model code is no signal. Disagreement is logged (no values)
+    and None.
+    """
+    signals = [serial.upper().startswith("FGVM"), model_number.upper().startswith("VM")]
+    if model_code is not None:
+        signals.append(model_code.upper().startswith("FGVM"))
+    if all(signals):
+        return True
+    if not any(signals):
+        return False
+    log.warning(
+        "%s: serial, model code and model number disagree on whether this is a VM; "
+        "'virtual' is None",
+        MONITOR_SYSTEM_STATUS,
+    )
+    return None
+
+
 def parse_system_status(text: str) -> FortiGateFacts:
     """`GET /api/v2/monitor/system/status` into facts."""
     path = MONITOR_SYSTEM_STATUS
@@ -55,6 +77,8 @@ def parse_system_status(text: str) -> FortiGateFacts:
     results = results_object(data, path)
     model_name = required_text(results, "model_name", path)
     model_number = required_text(results, "model_number", path)
+    serial = required_text(data, "serial", path)
+    model_code = optional_text(results, "model")
     build = data.get("build")
     if isinstance(build, str) and build.isdigit():
         build = int(build)
@@ -65,11 +89,12 @@ def parse_system_status(text: str) -> FortiGateFacts:
         hostname=required_text(results, "hostname", path),
         vendor="Fortinet",
         model=f"{model_name}-{model_number}",
-        serial_number=required_text(data, "serial", path),
+        serial_number=serial,
         os_version=required_text(data, "version", path),
         uptime=None,
         build=build,
-        model_code=optional_text(results, "model"),
+        model_code=model_code,
         model_name=model_name,
         model_number=model_number,
+        virtual=is_virtual(serial, model_code, model_number),
     )

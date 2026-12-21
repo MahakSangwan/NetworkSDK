@@ -48,7 +48,43 @@ def test_facts_from_system_status() -> None:
         model_code="FGT100F",
         model_name="FortiGate",
         model_number="100F",
+        virtual=False,
     )
+
+
+#: Live layouts 2026-12-21 (values other than the model fields made up).
+@pytest.mark.parametrize(
+    ("serial", "code", "number", "virtual"),
+    [
+        ("FGVMAZ0000000000", "FGVMAZ", "VM64-AZURE", True),
+        ("FG10E00000000000", "FG10E0", "1100E", False),
+        ("FG121G0000000000", "FG121G", "121G", False),
+        ("FGVM020000000000", None, "VM64", True),
+        ("FW60F00000000000", "FWF60F", "60F", False),
+    ],
+)
+def test_virtual(serial: str, code: str | None, number: str, virtual: bool) -> None:
+    facts = parse_system_status(status_with(serial=serial, r_model=code, r_model_number=number))
+    assert facts.virtual is virtual
+    assert facts.model == f"FortiGate-{number}"
+
+
+@pytest.mark.parametrize(
+    ("serial", "code", "number"),
+    [
+        ("FGVMAZ0000000000", "FGVMAZ", "100F"),
+        ("FG100F0000000000", "FGVMAZ", "VM64-AZURE"),
+        ("FG100F0000000000", None, "VM64"),
+    ],
+)
+def test_disagreeing_vm_signals_are_none_and_logged(
+    caplog: pytest.LogCaptureFixture, serial: str, code: str | None, number: str
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        facts = parse_system_status(status_with(serial=serial, r_model=code, r_model_number=number))
+    assert facts.virtual is None
+    assert "disagree" in caplog.text
+    assert serial not in caplog.text
 
 
 def test_build_as_digit_string() -> None:
