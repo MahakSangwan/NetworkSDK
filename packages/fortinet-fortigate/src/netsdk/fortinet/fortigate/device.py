@@ -26,9 +26,9 @@ class FortiGate(Device):
     older FortiOS), or `"auto"`: v2, falling back to legacy only if the v2
     endpoint doesn't exist. A rejected login is never retried.
 
-    `accept_disclaimers=True` accepts a pre- and post-login disclaimer
-    (admin access banner) as part of the one v2 login. It is off by default:
-    accepting a banner is a decision for whoever runs the code.
+    `accept_disclaimers` (default True) accepts a pre- and post-login
+    disclaimer (admin access banner) as part of the one v2 login; pass False
+    where a banner must not be accepted automatically.
     """
 
     transport_class: ClassVar[type[FortiGateRESTTransport]] = FortiGateRESTTransport
@@ -43,7 +43,7 @@ class FortiGate(Device):
         session_log_dir: str | PathLike[str] = DEFAULT_SESSION_LOG_DIR,
         verify: Verify = True,
         auth: AuthMode = "auto",
-        accept_disclaimers: bool = False,
+        accept_disclaimers: bool = True,
     ) -> None:
         super().__init__(
             host, credentials, port=port, timeout=timeout, session_log_dir=session_log_dir

@@ -25,9 +25,9 @@ comes from environment variables:
                             anything else: path to a CA bundle
     NETSDK_FGT_AUTH         auto (default), v2 or legacy
     NETSDK_FGT_ACCEPT_DISCLAIMERS
-                            1: accept a pre/post-login disclaimer in the
-                            login request (default: don't; login then fails
-                            with LOGIN_ACCEPT_..._DISCLAIMER)
+                            1 (default): accept a pre/post-login disclaimer
+                            in the login request; 0: don't (a FortiGate with
+                            one then refuses with LOGIN_ACCEPT_..._DISCLAIMER)
     NETSDK_SESSION_LOG_DIR  where session logs go (default "session_logs")
 """
 
@@ -65,7 +65,7 @@ USERNAME = _env("NETSDK_USERNAME")
 PASSWORD = _env("NETSDK_PASSWORD")
 VERIFY_SETTING = _env("NETSDK_FGT_VERIFY") or "1"
 AUTH = _env("NETSDK_FGT_AUTH") or "auto"
-ACCEPT_DISCLAIMERS = _env("NETSDK_FGT_ACCEPT_DISCLAIMERS") == "1"
+ACCEPT_DISCLAIMERS = _env("NETSDK_FGT_ACCEPT_DISCLAIMERS") != "0"
 LOG_DIR = Path(_env("NETSDK_SESSION_LOG_DIR") or "session_logs")
 
 needs_device = pytest.mark.skipif(

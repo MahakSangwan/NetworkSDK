@@ -6,7 +6,7 @@ The only requests this transport sends besides allowlisted GETs:
   7.6.3), or `POST /logincheck` (older FortiOS) when `auth="legacy"`, or in
   `auth="auto"` only when the v2 endpoint answers 404/405 (doesn't exist).
   A rejected login is never retried and never falls back: each failure may
-  count towards admin lockout. With `accept_disclaimers=True` the one v2
+  count towards admin lockout. With `accept_disclaimers` (default) the one v2
   login also carries `ack_pre_disclaimer` / `ack_post_disclaimer`: a
   disclaimer is accepted up front, never by a second attempt.
 - one logout on close: `POST /logout`, the only request that carries the
@@ -72,7 +72,7 @@ class FortiGateRESTTransport(RESTTransport):
         timeout: float = 30.0,
         verify: Verify = True,
         auth: AuthMode = "auto",
-        accept_disclaimers: bool = False,
+        accept_disclaimers: bool = True,
         http_transport: httpx.BaseTransport | None = None,
     ) -> None:
         if auth not in ("auto", "v2", "legacy"):

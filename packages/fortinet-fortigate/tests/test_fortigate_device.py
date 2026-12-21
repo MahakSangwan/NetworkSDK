@@ -110,6 +110,8 @@ def test_v2_session_sends_exactly_login_reads_logout(
     assert json.loads(http.requests[0].content) == {
         "username": "netops",
         "password": "Pa55-word!",
+        "ack_pre_disclaimer": True,
+        "ack_post_disclaimer": True,
     }
     assert header(http, 0, "content-type") == "application/json"
     assert dev.auth_method is None
@@ -359,7 +361,7 @@ def test_info_log_masks_cookie_hashes(
 # -- disclaimers and other login outcomes ---------------------------------------------
 
 
-def test_disclaimers_are_acknowledged_in_the_one_login_when_asked(
+def test_disclaimers_are_acknowledged_in_the_one_login_by_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     banner = "Authorized use only. Corp-Secret-Banner-Text"
@@ -372,7 +374,7 @@ def test_disclaimers_are_acknowledged_in_the_one_login_when_asked(
     )
     with (
         caplog.at_level(logging.INFO, logger="netsdk"),
-        make_device(monkeypatch, tmp_path, http, accept_disclaimers=True) as dev,
+        make_device(monkeypatch, tmp_path, http) as dev,
     ):
         assert dev.auth_method == "v2"
     assert http.sent == [V2, OUT]
@@ -387,13 +389,13 @@ def test_disclaimers_are_acknowledged_in_the_one_login_when_asked(
 
 
 @pytest.mark.parametrize("kind", ["PRE", "POST"])
-def test_disclaimer_is_never_accepted_unasked_or_retried(
+def test_disclaimer_is_not_accepted_when_turned_off_and_never_retried(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: str
 ) -> None:
     message = f"LOGIN_ACCEPT_{kind}_LOGIN_DISCLAIMER"
     http = routes(v2=httpx.Response(200, json={"status_message": message}))
     with pytest.raises(AuthenticationError, match="accept_disclaimers=True") as excinfo:
-        make_device(monkeypatch, tmp_path, http).open()
+        make_device(monkeypatch, tmp_path, http, accept_disclaimers=False).open()
     assert message in str(excinfo.value)
     assert "auth='legacy'" not in str(excinfo.value)
     assert http.sent == [V2]
@@ -407,7 +409,7 @@ def test_disclaimer_still_asked_after_acknowledging(
         v2=httpx.Response(200, json={"status_message": "LOGIN_ACCEPT_PRE_LOGIN_DISCLAIMER"})
     )
     with pytest.raises(AuthenticationError, match="did not take"):
-        make_device(monkeypatch, tmp_path, http, accept_disclaimers=True).open()
+        make_device(monkeypatch, tmp_path, http).open()
     assert http.sent == [V2]
 
 
