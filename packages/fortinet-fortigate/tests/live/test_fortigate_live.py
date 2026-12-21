@@ -207,7 +207,8 @@ def test_probe(shared: FortiGate) -> None:
 def test_get_facts(shared: FortiGate) -> None:
     facts = shared.get_facts()
     shown = facts.model_dump(exclude={"hostname", "serial_number"})
-    print("\nhostname: set\nserial_number: set")
+    # The first 4 characters are the model family (e.g. FGVM on VMs), not identifying.
+    print(f"\nhostname: set\nserial_number: set, prefix {facts.serial_number[:4]!r}")
     print("\n".join(f"{name}: {value}" for name, value in shown.items()))
     assert facts.vendor == "Fortinet"
     assert facts.model == f"{facts.model_name}-{facts.model_number}"
