@@ -1,0 +1,11 @@
+{
+  "http_method": "GET",
+  "results": [],
+  "vdom": "root",
+  "path": "system",
+  "name": "ha-peer",
+  "status": "success",
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}

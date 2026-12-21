@@ -10,9 +10,9 @@ from typing import ClassVar
 from netsdk.core import Credentials, Device, DeviceConnectionError, NetSDKError
 from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
 from netsdk.core.transports.rest import Verify
-from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_STATUS
-from netsdk.fortinet.fortigate.models import FortiGateFacts
-from netsdk.fortinet.fortigate.parsers import parse_system_status
+from netsdk.fortinet.fortigate.endpoints import MONITOR_SYSTEM_HA_PEER, MONITOR_SYSTEM_STATUS
+from netsdk.fortinet.fortigate.models import FortiGateFacts, FortiGateHAMember
+from netsdk.fortinet.fortigate.parsers import parse_ha_peer, parse_system_status
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
 
 log = logging.getLogger(__name__)
@@ -126,13 +126,23 @@ class FortiGate(Device):
 
     def get_facts(self) -> FortiGateFacts:
         """Hostname, model, serial, FortiOS version and build of the unit
-        this session is connected to (the primary in an HA cluster)."""
+        this session is connected to (in a cluster: see get_ha_members())."""
         raw = self.get_facts_raw()
         with self._attributed():
             return parse_system_status(raw[MONITOR_SYSTEM_STATUS])
 
     def get_facts_raw(self) -> dict[str, str]:
         return {MONITOR_SYSTEM_STATUS: self.api_get(MONITOR_SYSTEM_STATUS)}
+
+    def get_ha_members(self) -> list[FortiGateHAMember]:
+        """Every unit of the HA cluster, this one included (`local`), with
+        the primary marked. Empty on a standalone FortiGate."""
+        raw = self.get_ha_members_raw()
+        with self._attributed():
+            return parse_ha_peer(raw[MONITOR_SYSTEM_HA_PEER])
+
+    def get_ha_members_raw(self) -> dict[str, str]:
+        return {MONITOR_SYSTEM_HA_PEER: self.api_get(MONITOR_SYSTEM_HA_PEER)}
 
     @contextmanager
     def _attributed(self) -> Iterator[None]:

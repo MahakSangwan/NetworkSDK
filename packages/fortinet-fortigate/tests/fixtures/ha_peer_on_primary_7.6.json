@@ -1,0 +1,26 @@
+{
+  "http_method": "GET",
+  "results": [
+    {
+      "serial_no": "FGVMAZ0000000001",
+      "vcluster_id": 0,
+      "priority": 200,
+      "hostname": "FW-HA-A",
+      "master": true,
+      "primary": true
+    },
+    {
+      "serial_no": "FGVMAZ0000000002",
+      "vcluster_id": 0,
+      "priority": 100,
+      "hostname": "FW-HA-B"
+    }
+  ],
+  "vdom": "root",
+  "path": "system",
+  "name": "ha-peer",
+  "status": "success",
+  "serial": "FGVMAZ0000000001",
+  "version": "v7.6.8",
+  "build": 3744
+}
