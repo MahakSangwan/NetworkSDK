@@ -22,9 +22,13 @@ class FortiGate(Device):
 
     `verify` is `True` (system CAs), a CA bundle path, or `False` to skip
     certificate verification (logged as a warning). `auth` picks the login:
-    `"v2"` (FortiOS 7.6.3+), `"legacy"` (`/logincheck`, older FortiOS), or
-    `"auto"`: v2, falling back to legacy only if the v2 endpoint doesn't
-    exist. A rejected password is never retried.
+    `"v2"` (FortiOS 6.4.2+, required from 7.6.3), `"legacy"` (`/logincheck`,
+    older FortiOS), or `"auto"`: v2, falling back to legacy only if the v2
+    endpoint doesn't exist. A rejected login is never retried.
+
+    `accept_disclaimers=True` accepts a pre- and post-login disclaimer
+    (admin access banner) as part of the one v2 login. It is off by default:
+    accepting a banner is a decision for whoever runs the code.
     """
 
     transport_class: ClassVar[type[FortiGateRESTTransport]] = FortiGateRESTTransport
@@ -39,6 +43,7 @@ class FortiGate(Device):
         session_log_dir: str | PathLike[str] = DEFAULT_SESSION_LOG_DIR,
         verify: Verify = True,
         auth: AuthMode = "auto",
+        accept_disclaimers: bool = False,
     ) -> None:
         super().__init__(
             host, credentials, port=port, timeout=timeout, session_log_dir=session_log_dir
@@ -49,6 +54,7 @@ class FortiGate(Device):
             raise ValueError("auth must be 'auto', 'v2' or 'legacy'")
         self.verify = verify
         self.auth = auth
+        self.accept_disclaimers = accept_disclaimers
         self._transport: FortiGateRESTTransport | None = None
         self._session_log: Path | None = None
         self._warned_verify = False
@@ -83,6 +89,7 @@ class FortiGate(Device):
             timeout=self.timeout,
             verify=self.verify,
             auth=self.auth,
+            accept_disclaimers=self.accept_disclaimers,
         )
         transport.open()
         self._transport = transport

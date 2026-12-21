@@ -24,6 +24,10 @@ comes from environment variables:
     NETSDK_FGT_VERIFY       1 (default): verify the certificate; 0: don't;
                             anything else: path to a CA bundle
     NETSDK_FGT_AUTH         auto (default), v2 or legacy
+    NETSDK_FGT_ACCEPT_DISCLAIMERS
+                            1: accept a pre/post-login disclaimer in the
+                            login request (default: don't; login then fails
+                            with LOGIN_ACCEPT_..._DISCLAIMER)
     NETSDK_SESSION_LOG_DIR  where session logs go (default "session_logs")
 """
 
@@ -61,6 +65,7 @@ USERNAME = _env("NETSDK_USERNAME")
 PASSWORD = _env("NETSDK_PASSWORD")
 VERIFY_SETTING = _env("NETSDK_FGT_VERIFY") or "1"
 AUTH = _env("NETSDK_FGT_AUTH") or "auto"
+ACCEPT_DISCLAIMERS = _env("NETSDK_FGT_ACCEPT_DISCLAIMERS") == "1"
 LOG_DIR = Path(_env("NETSDK_SESSION_LOG_DIR") or "session_logs")
 
 needs_device = pytest.mark.skipif(
@@ -114,7 +119,10 @@ def test_probe() -> None:
     old_level = netsdk_log.level
     netsdk_log.addHandler(handler)
     netsdk_log.setLevel(logging.INFO)
-    print(f"\nverify={VERIFY_SETTING!r} auth={AUTH!r}; each request is logged before it is sent:")
+    print(
+        f"\nverify={VERIFY_SETTING!r} auth={AUTH!r} accept_disclaimers={ACCEPT_DISCLAIMERS}; "
+        "each request is logged before it is sent:"
+    )
     try:
         dev = FortiGate(
             HOST,
@@ -124,6 +132,7 @@ def test_probe() -> None:
             session_log_dir=LOG_DIR,
             verify=_verify(),
             auth=auth,
+            accept_disclaimers=ACCEPT_DISCLAIMERS,
         )
         with dev:
             _probe(dev)

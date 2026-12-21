@@ -354,3 +354,77 @@ def test_info_log_masks_cookie_hashes(
     )
     assert "1a2b3c4d" not in caplog.text
     assert "logged out (HTTP 200)" in caplog.text
+
+
+# -- disclaimers and other login outcomes ---------------------------------------------
+
+
+def test_disclaimers_are_acknowledged_in_the_one_login_when_asked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    banner = "Authorized use only. Corp-Secret-Banner-Text"
+    http = routes(
+        v2=httpx.Response(
+            200,
+            json={"status_message": "LOGIN_SUCCESS", "pre_login_disclaimer": banner},
+            headers=V2_COOKIES,
+        )
+    )
+    with (
+        caplog.at_level(logging.INFO, logger="netsdk"),
+        make_device(monkeypatch, tmp_path, http, accept_disclaimers=True) as dev,
+    ):
+        assert dev.auth_method == "v2"
+    assert http.sent == [V2, OUT]
+    assert json.loads(http.requests[0].content) == {
+        "username": "netops",
+        "password": "Pa55-word!",
+        "ack_pre_disclaimer": True,
+        "ack_post_disclaimer": True,
+    }
+    assert f"accepted the pre-login disclaimer ({len(banner)} characters)" in caplog.text
+    assert "Corp-Secret" not in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["PRE", "POST"])
+def test_disclaimer_is_never_accepted_unasked_or_retried(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: str
+) -> None:
+    message = f"LOGIN_ACCEPT_{kind}_LOGIN_DISCLAIMER"
+    http = routes(v2=httpx.Response(200, json={"status_message": message}))
+    with pytest.raises(AuthenticationError, match="accept_disclaimers=True") as excinfo:
+        make_device(monkeypatch, tmp_path, http).open()
+    assert message in str(excinfo.value)
+    assert "auth='legacy'" not in str(excinfo.value)
+    assert http.sent == [V2]
+    assert "ack_pre_disclaimer" not in json.loads(http.requests[0].content)
+
+
+def test_disclaimer_still_asked_after_acknowledging(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    http = routes(
+        v2=httpx.Response(200, json={"status_message": "LOGIN_ACCEPT_PRE_LOGIN_DISCLAIMER"})
+    )
+    with pytest.raises(AuthenticationError, match="did not take"):
+        make_device(monkeypatch, tmp_path, http, accept_disclaimers=True).open()
+    assert http.sent == [V2]
+
+
+@pytest.mark.parametrize(
+    ("message", "explained"),
+    [
+        ("LOGIN_FAILED", "username or password rejected"),
+        ("LOGIN_LOCKED_OUT", "locked out"),
+        ("LOGIN_TFA", "two-factor"),
+        ("LOGIN_CHANGE_PWD_NEEDED", "never does that"),
+    ],
+)
+def test_known_login_failures_are_explained_without_retry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, message: str, explained: str
+) -> None:
+    http = routes(v2=httpx.Response(200, json={"status_message": message}))
+    with pytest.raises(AuthenticationError, match=explained) as excinfo:
+        make_device(monkeypatch, tmp_path, http).open()
+    assert "auth='legacy'" not in str(excinfo.value)
+    assert http.sent == [V2]

@@ -23,7 +23,7 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 
 | Request | When |
 |---|---|
-| `POST /api/v2/authentication` | Login (FortiOS 7.6.3+), JSON `username`/`password`. |
+| `POST /api/v2/authentication` | Login (FortiOS 6.4.2+, required from 7.6.3), JSON `username`/`password`; with `accept_disclaimers=True` also `ack_pre_disclaimer`/`ack_post_disclaimer`. |
 | `POST /logincheck` | Login with `auth="legacy"`, or `auth="auto"` when the v2 endpoint answers 404/405. |
 | `POST /logout` | On close; the only request carrying the CSRF token. |
 | `GET /api/v2/monitor/system/status` | `api_get()` |
@@ -33,7 +33,15 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 
 The only query parameter is `vdom`. A rejected password is never retried and
 never falls back to the legacy login: every failure counts towards the
-FortiGate's admin lockout. Redirects are not followed, and proxy settings
+FortiGate's admin lockout.
+
+A FortiGate with an admin access disclaimer (pre- or post-login banner)
+refuses the login with `LOGIN_ACCEPT_PRE_LOGIN_DISCLAIMER` /
+`LOGIN_ACCEPT_POST_LOGIN_DISCLAIMER` unless `accept_disclaimers=True`, which
+accepts it in the same single login request. Off by default: accepting a
+banner is the caller's decision. Other refusals (`LOGIN_FAILED`,
+`LOGIN_LOCKED_OUT`, two-factor, password change) are `AuthenticationError`s
+that say so; netsdk never changes a password. Redirects are not followed, and proxy settings
 from the environment are ignored.
 
 `verify` is `True` (system CAs), a CA bundle path, or `False` (logged as a
