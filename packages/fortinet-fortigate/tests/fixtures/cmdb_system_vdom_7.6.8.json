@@ -1,0 +1,19 @@
+{
+  "http_method": "GET",
+  "size": 2,
+  "matched_count": 2,
+  "next_idx": 1,
+  "revision": "0",
+  "results": [
+    {"name": "CUST-A", "q_origin_key": "CUST-A", "short-name": "CUST-A", "vcluster-id": 0, "flag": 0, "vdom-type": "traffic"},
+    {"name": "root", "q_origin_key": "root", "short-name": "root", "vcluster-id": 0, "flag": 0, "vdom-type": "admin"}
+  ],
+  "vdom": "root",
+  "path": "system",
+  "name": "vdom",
+  "status": "success",
+  "http_status": 200,
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}

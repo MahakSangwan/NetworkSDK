@@ -16,6 +16,7 @@ from netsdk.core import ParseError
 from netsdk.core.formats import Duplex
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
+    CMDB_SYSTEM_VDOM,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
@@ -27,6 +28,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
+    FortiGateVDOM,
 )
 
 log = logging.getLogger(__name__)
@@ -529,3 +531,34 @@ def parse_aggregates(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
             )
         )
     return aggregates
+
+
+# -- VDOMs (D61) --------------------------------------------------------------------
+
+#: Fields get_vdoms() knows; others are logged by name so new layouts show.
+_VDOM_KEYS = frozenset({"name", "q_origin_key", "short-name", "vdom-type", "vcluster-id", "flag"})
+
+
+def parse_vdoms(text: str) -> list[FortiGateVDOM]:
+    """`GET /api/v2/cmdb/system/vdom`: every VDOM in the order listed."""
+    path = CMDB_SYSTEM_VDOM
+    rows = envelope(text, path).get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{path}: 'results' is not a list")
+    unknown: set[str] = set()
+    vdoms = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ParseError(f"{path}: a VDOM is not an object")
+        unknown |= set(row) - _VDOM_KEYS
+        vdoms.append(
+            FortiGateVDOM(
+                name=required_text(row, "name", path),
+                short_name=optional_text(row, "short-name"),
+                vdom_type=optional_text(row, "vdom-type"),
+                vcluster_id=_optional_int(row, "vcluster-id", path),
+            )
+        )
+    for key in sorted(unknown):
+        log.warning("%s: unknown VDOM field %r", path, key)
+    return vdoms

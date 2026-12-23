@@ -110,3 +110,15 @@ class FortiGateAggregate(LAG):
     lacp_mode: str | None = None
     min_links: int = Field(default=1, ge=1)
     members: tuple[FortiGateAggregateMember, ...] = ()
+
+
+class FortiGateVDOM(NetSDKModel):
+    """One VDOM as `cmdb/system/vdom` lists it (D61). NetBox: a virtual
+    device context of the FortiGate."""
+
+    name: str = Field(min_length=1)
+    short_name: str | None = None
+    #: "traffic", "admin", "lan-extension" (FortiOS 7.2+); None when not reported.
+    vdom_type: str | None = None
+    #: Virtual cluster the VDOM belongs to (HA virtual clustering).
+    vcluster_id: int | None = None

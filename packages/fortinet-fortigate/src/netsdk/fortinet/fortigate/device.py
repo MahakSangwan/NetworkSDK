@@ -12,6 +12,7 @@ from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
 from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
+    CMDB_SYSTEM_VDOM,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
@@ -22,6 +23,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
+    FortiGateVDOM,
 )
 from netsdk.fortinet.fortigate.parsers import (
     aggregate_vdoms,
@@ -35,6 +37,7 @@ from netsdk.fortinet.fortigate.parsers import (
     parse_interfaces,
     parse_ip_addresses,
     parse_system_status,
+    parse_vdoms,
 )
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
 
@@ -227,6 +230,15 @@ class FortiGate(Device):
         with self._attributed():
             vdoms = aggregate_vdoms(cmdb)
         return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
+
+    def get_vdoms(self) -> list[FortiGateVDOM]:
+        """Every VDOM: name, short name, type and virtual cluster."""
+        raw = self.get_vdoms_raw()
+        with self._attributed():
+            return parse_vdoms(raw[CMDB_SYSTEM_VDOM])
+
+    def get_vdoms_raw(self) -> dict[str, str]:
+        return {CMDB_SYSTEM_VDOM: self.api_get(CMDB_SYSTEM_VDOM)}
 
     def _cmdb_interfaces(self) -> str:
         cmdb = mask_secrets(self.api_get(CMDB_SYSTEM_INTERFACE))

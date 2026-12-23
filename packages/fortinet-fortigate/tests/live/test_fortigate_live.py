@@ -32,6 +32,9 @@ agreed for these tests. All tests share one session; in order:
            with an aggregate or redundant interface>
       then get_interfaces() (as test_get_interfaces) to check derived state
       against the VLANs on each aggregate
+    test_get_vdoms:
+      GET  /api/v2/cmdb/system/vdom
+      GET  /api/v2/cmdb/system/interface   (every interface's VDOM is listed)
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -381,3 +384,22 @@ def test_get_aggregates(shared: FortiGate) -> None:
         f"up on an aggregate derived down: {len(up_on_down)}"
     )
     assert not up_on_down
+
+
+@needs_device
+def test_get_vdoms(shared: FortiGate) -> None:
+    # Field names, types and counts only: no VDOM names.
+    vdoms = shared.get_vdoms()
+    rows = _envelope(shared.get_vdoms_raw()[CMDB_SYSTEM_VDOM])["results"]
+    print(f"\nVDOMs: {len(vdoms)}, 'root' among them: {'root' in {v.name for v in vdoms}}")
+    print(f"  record keys: {', '.join(sorted({k for r in rows for k in r}))}")
+    print(f"  vdom_type: {dict(sorted(Counter(str(v.vdom_type) for v in vdoms).items()))}")
+    print(f"  vcluster_id: {dict(sorted(Counter(str(v.vcluster_id) for v in vdoms).items()))}")
+    same_short = sum(v.short_name == v.name for v in vdoms)
+    print(f"  short name equals name: {same_short}/{len(vdoms)}")
+    assert len({v.name for v in vdoms}) == len(vdoms)
+    names = {v.name for v in vdoms}
+    rows_if = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
+    listed = sum(r.get("vdom") in names for r in rows_if)
+    print(f"  interfaces in a listed VDOM: {listed}/{len(rows_if)}")
+    assert listed == len(rows_if)
