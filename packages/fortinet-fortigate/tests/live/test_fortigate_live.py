@@ -50,6 +50,7 @@ comes from environment variables:
 import json
 import logging
 import os
+import re
 import sys
 from collections import Counter
 from collections.abc import Iterator
@@ -279,15 +280,16 @@ def test_get_interfaces(shared: FortiGate) -> None:
         f"parent configured: {known_parent}/{len(vlans)}"
     )
     # Monitor speed unit: an up link with a forced speed must report that speed.
+    # Only fixed settings ("10000full"); "auto" and capped "5000auto" negotiate.
     forced = [
-        i for i in interfaces if i.oper_up and i.configured_speed and i.configured_speed != "auto"
+        i
+        for i in interfaces
+        if i.oper_up and re.fullmatch(r"\d+(full|half)", i.configured_speed or "")
     ]
     pairs = Counter(f"{i.configured_speed}->{i.speed}" for i in forced)
     print(f"  up links with a forced speed (configured->reported): {dict(sorted(pairs.items()))}")
     for i in forced:
-        assert (
-            i.speed == int(str(i.configured_speed).removesuffix("full").removesuffix("half")) * 1000
-        )
+        assert i.speed == int(str(i.configured_speed)[:-4]) * 1000
 
     raw = shared.get_interfaces_raw()
     cmdb_rows = _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]

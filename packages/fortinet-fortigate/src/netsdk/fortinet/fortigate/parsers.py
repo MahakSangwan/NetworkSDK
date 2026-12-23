@@ -187,6 +187,8 @@ _SECRET_KEY = r'"(?P<key>[A-Za-z0-9_-]*(?:password|secret|psk)[A-Za-z0-9_-]*)"'
 _SECRET_RE = re.compile(_SECRET_KEY + r'(?P<sep>\s*:\s*)"(?P<value>(?:[^"\\]|\\.)*)"', re.I)
 _SECRET_NAME_RE = re.compile(r"password|secret|psk", re.I)
 _CONFIGURED_SPEED_RE = re.compile(r"^(?P<mbps>\d+)(?P<duplex>full|half)$")
+#: Auto-negotiation capped at a speed ("5000auto", live 2026-12-23): no fixed speed.
+_CAPPED_AUTO_RE = re.compile(r"^\d+auto$")
 #: Monitor `duplex`: 1 is full; 0 is seen on links that are up on VMs, so it
 #: means "not reported", never half.
 _MONITOR_FULL_DUPLEX = 1
@@ -227,7 +229,7 @@ def monitor_interface_key(vdom: str) -> str:
 
 
 def _configured_speed(value: str | None, name: str) -> tuple[int | None, Duplex | None]:
-    if value is None or value == "auto":
+    if value is None or value == "auto" or _CAPPED_AUTO_RE.match(value):
         return None, None
     match = _CONFIGURED_SPEED_RE.match(value)
     if match is None:

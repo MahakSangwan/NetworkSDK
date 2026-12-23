@@ -111,11 +111,34 @@ def test_without_the_vlan_vdom_read_the_vlan_has_no_state() -> None:
     assert vlan.oper_up is None
 
 
+@pytest.mark.parametrize("setting", ["5000auto", "10000auto", "auto"])
+def test_negotiated_speed_settings_are_not_warned(
+    caplog: pytest.LogCaptureFixture, setting: str
+) -> None:
+    # Live 2026-12-23: "5000auto" is auto-negotiation capped at 5000 Mbit/s.
+    text = cmdb_with("port2", speed=setting)
+    text = json.dumps(
+        {
+            **json.loads(text),
+            "results": [
+                {**row, "speed": setting} if row["name"] == "port3" else row
+                for row in json.loads(text)["results"]
+            ],
+        }
+    )
+    with caplog.at_level(logging.WARNING):
+        interfaces = by_name(parse_interfaces(text, MONITORS))
+    assert (interfaces["port2"].speed, interfaces["port2"].duplex) == (None, None)  # down
+    assert interfaces["port3"].speed == 1_000_000  # up: the live speed
+    assert interfaces["port3"].configured_speed == setting
+    assert "unknown speed setting" not in caplog.text
+
+
 def test_unknown_speed_setting(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
-        port2 = by_name(parse_interfaces(cmdb_with("port2", speed="10000auto"), MONITORS))["port2"]
+        port2 = by_name(parse_interfaces(cmdb_with("port2", speed="10000fd"), MONITORS))["port2"]
     assert port2.speed is None
-    assert "unknown speed setting '10000auto'" in caplog.text
+    assert "unknown speed setting '10000fd'" in caplog.text
 
 
 def test_monitor_only_interface_is_counted_not_named(caplog: pytest.LogCaptureFixture) -> None:
