@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from netsdk.core import Facts, Interface, NetSDKModel
+from netsdk.core import Facts, Interface, IPAddress, NetSDKModel
 
 
 class FortiGateFacts(Facts):
@@ -72,3 +72,17 @@ class FortiGateInterface(Interface):
     parent: str | None = None
     #: Speed setting as configured: "auto", "10000full", ...
     configured_speed: str | None = None
+
+
+class FortiGateIPAddress(IPAddress):
+    """IPAddress plus the VDOM and addressing mode (D59).
+
+    `vrf` is the interface's VRF number as a string, None for VRF 0 (the
+    default table); VDOMs are separate, in `vdom`. Static interfaces report
+    their configured addresses; DHCP and PPPoE interfaces the address they
+    currently have, from the monitor.
+    """
+
+    vdom: str = Field(min_length=1)
+    #: Interface addressing mode as configured: "static", "dhcp", "pppoe".
+    mode: str | None = None

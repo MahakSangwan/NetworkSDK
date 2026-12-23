@@ -20,6 +20,12 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/interface
       GET  /api/v2/monitor/system/interface?include_vlan=true&vdom=<each VDOM
            that has interfaces>
+    test_get_ip_addresses:
+      GET  /api/v2/cmdb/system/interface
+      GET  /api/v2/monitor/system/interface?include_vlan=true&vdom=<each VDOM
+           with a DHCP/PPPoE interface>
+      then get_interfaces_raw() (as test_get_interfaces) to check the monitor
+      mask is a prefix length against static addresses
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -294,3 +300,44 @@ def test_get_interfaces(shared: FortiGate) -> None:
     print(f"  raw secret fields: {dict(sorted(secrets.items()))}; monitor reads: {len(raw) - 1}")
     assert "OTHER" not in secrets
     assert len(raw) - 1 == len(vdoms)
+
+
+@needs_device
+def test_get_ip_addresses(shared: FortiGate) -> None:
+    # Counts, prefix lengths and VRF numbers only: no addresses or names.
+    records = shared.get_ip_addresses()
+    primaries = [r for r in records if not r.secondary]
+    print(
+        f"\nIP addresses: {len(records)} ({len(primaries)} primary, "
+        f"{len(records) - len(primaries)} secondary) on "
+        f"{len({r.interface for r in records})} interfaces in "
+        f"{len({r.vdom for r in records})} VDOM(s)"
+    )
+    print(f"  by mode: {dict(sorted(Counter(str(r.mode) for r in records).items()))}")
+    print(f"  VRFs: {dict(sorted(Counter(str(r.vrf) for r in records).items()))}")
+    prefixes = Counter(r.address.network.prefixlen for r in records)
+    print(f"  prefix lengths: {dict(sorted(prefixes.items()))}")
+    assert all(r.address.version == 4 for r in records)
+    for r in primaries:
+        assert sum(1 for p in primaries if p.interface == r.interface) == 1, "one primary each"
+
+    # The monitor mask must be a prefix length: compare static primaries.
+    raw = shared.get_interfaces_raw()
+    monitor: dict[str, dict[str, Any]] = {}
+    for key, text in raw.items():
+        if key != CMDB_SYSTEM_INTERFACE:
+            monitor.update(_envelope(text)["results"])
+    static = [r for r in primaries if r.mode == "static" and r.interface in monitor]
+    same = sum(
+        f"{monitor[r.interface].get('ip')}/{monitor[r.interface].get('mask')}" == str(r.address)
+        for r in static
+    )
+    print(f"  static primaries matching the monitor ip/mask: {same}/{len(static)}")
+    assert same == len(static)
+    dynamic = [
+        row
+        for row in _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
+        if row.get("mode") in ("dhcp", "pppoe")
+    ]
+    with_lease = {r.interface for r in records if r.mode in ("dhcp", "pppoe")}
+    print(f"  DHCP/PPPoE interfaces: {len(dynamic)}, with an address: {len(with_lease)}")

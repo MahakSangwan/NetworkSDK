@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
+from ipaddress import IPv4Address, IPv4Interface
 from typing import Any
 
 from netsdk.core import ParseError
@@ -23,6 +24,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateFacts,
     FortiGateHAMember,
     FortiGateInterface,
+    FortiGateIPAddress,
 )
 
 log = logging.getLogger(__name__)
@@ -322,3 +324,121 @@ def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
             len(live),
         )
     return interfaces
+
+
+# -- IP addresses (D59) -----------------------------------------------------------
+
+#: Addressing modes whose address is leased, read from the monitor.
+DYNAMIC_MODES = frozenset({"dhcp", "pppoe"})
+_NO_ADDRESS = IPv4Address("0.0.0.0")
+
+
+def _cmdb_address(value: Any, where: str) -> IPv4Interface | None:
+    """cmdb `"a.b.c.d m.m.m.m"`; None for `0.0.0.0 0.0.0.0` (no address)."""
+    if not isinstance(value, str):
+        raise ParseError(f"{where}: not an address and netmask")
+    parts = value.split()
+    try:
+        if len(parts) != 2:
+            raise ValueError
+        address = IPv4Interface(f"{parts[0]}/{parts[1]}")
+    except ValueError as exc:
+        raise ParseError(f"{where}: not an address and netmask") from exc
+    return None if address.ip == _NO_ADDRESS else address
+
+
+def _monitor_address(entry: dict[str, Any], where: str) -> IPv4Interface | None:
+    """Monitor `ip` with `mask` as a prefix length; None for 0.0.0.0."""
+    ip, mask = entry.get("ip"), entry.get("mask")
+    if (
+        not isinstance(ip, str)
+        or not isinstance(mask, int)
+        or isinstance(mask, bool)
+        or not 0 <= mask <= 32
+    ):
+        raise ParseError(f"{where}: not an address and prefix length")
+    try:
+        address = IPv4Interface(f"{ip}/{mask}")
+    except ValueError as exc:
+        raise ParseError(f"{where}: not an address and prefix length") from exc
+    return None if address.ip == _NO_ADDRESS else address
+
+
+def _vrf(row: dict[str, Any], name: str) -> str | None:
+    value = row.get("vrf", 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        log.warning(
+            "%s: interface %s: 'vrf' is not a VRF number; None", CMDB_SYSTEM_INTERFACE, name
+        )
+        return None
+    return None if value == 0 else str(value)
+
+
+def dynamic_vdoms(cmdb_text: str) -> list[str]:
+    """VDOMs with a DHCP or PPPoE interface, whose monitor get_ip_addresses() reads."""
+    rows = envelope(cmdb_text, CMDB_SYSTEM_INTERFACE).get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{CMDB_SYSTEM_INTERFACE}: 'results' is not a list")
+    return sorted(
+        {
+            r["vdom"]
+            for r in rows
+            if isinstance(r, dict)
+            and r.get("mode") in DYNAMIC_MODES
+            and isinstance(r.get("vdom"), str)
+        }
+    )
+
+
+def parse_ip_addresses(
+    cmdb_text: str, monitor_texts: Mapping[str, str]
+) -> list[FortiGateIPAddress]:
+    """IPv4 addresses, one record per address: each interface's primary,
+    then its secondaries (D30). `monitor_texts` maps VDOM to the monitor
+    body for VDOMs with DHCP/PPPoE interfaces."""
+    path = CMDB_SYSTEM_INTERFACE
+    data = envelope(cmdb_text, path)
+    rows = data.get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{path}: 'results' is not a list")
+    live: dict[str, dict[str, Any]] = {}
+    for text in monitor_texts.values():
+        live.update(_monitor_entries(text, MONITOR_SYSTEM_INTERFACE))
+
+    records = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ParseError(f"{path}: an interface is not an object")
+        name = required_text(row, "name", path)
+        vdom = required_text(row, "vdom", path)
+        mode = optional_text(row, "mode")
+        common = {"interface": name, "vrf": _vrf(row, name), "vdom": vdom, "mode": mode}
+        if mode is not None and mode not in DYNAMIC_MODES and mode != "static":
+            log.warning("%s: interface %s: unknown mode %r; read as static", path, name, mode)
+
+        if mode in DYNAMIC_MODES:
+            entry = live.get(name)
+            primary = (
+                _monitor_address(entry, f"{MONITOR_SYSTEM_INTERFACE}: interface {name}")
+                if entry is not None
+                else None
+            )
+        else:
+            primary = _cmdb_address(
+                row.get("ip", "0.0.0.0 0.0.0.0"), f"{path}: interface {name}: 'ip'"
+            )
+        if primary is not None:
+            records.append(FortiGateIPAddress(address=primary, secondary=False, **common))
+
+        if row.get("secondary-IP") != "enable":
+            continue
+        secondaries = row.get("secondaryip", [])
+        if not isinstance(secondaries, list):
+            raise ParseError(f"{path}: interface {name}: 'secondaryip' is not a list")
+        for item in secondaries:
+            if not isinstance(item, dict):
+                raise ParseError(f"{path}: interface {name}: a secondary IP is not an object")
+            address = _cmdb_address(item.get("ip"), f"{path}: interface {name}: secondary 'ip'")
+            if address is not None:
+                records.append(FortiGateIPAddress(address=address, secondary=True, **common))
+    return records

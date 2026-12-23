@@ -20,14 +20,17 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateFacts,
     FortiGateHAMember,
     FortiGateInterface,
+    FortiGateIPAddress,
 )
 from netsdk.fortinet.fortigate.parsers import (
     check_masked,
+    dynamic_vdoms,
     envelope,
     mask_secrets,
     monitor_interface_key,
     parse_ha_peer,
     parse_interfaces,
+    parse_ip_addresses,
     parse_system_status,
 )
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
@@ -173,32 +176,53 @@ class FortiGate(Device):
         description, MTU, VDOM, type, VLAN, and the live link state, MAC,
         speed and duplex where FortiOS reports them (not for tunnels)."""
         raw = self.get_interfaces_raw()
-        prefix = f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom="
-        monitors = {
-            key.removeprefix(prefix): text for key, text in raw.items() if key.startswith(prefix)
-        }
         with self._attributed():
-            return parse_interfaces(raw[CMDB_SYSTEM_INTERFACE], monitors)
+            return parse_interfaces(raw[CMDB_SYSTEM_INTERFACE], _monitors(raw))
 
     def get_interfaces_raw(self) -> dict[str, str]:
         """The configuration read, with every password, secret and PSK value
         masked to `*` of the same length, then one monitor read per VDOM
         that has interfaces (`include_vlan=true`)."""
-        cmdb = mask_secrets(self.api_get(CMDB_SYSTEM_INTERFACE))
+        cmdb = self._cmdb_interfaces()
         with self._attributed():
-            check_masked(cmdb, CMDB_SYSTEM_INTERFACE)
             rows = envelope(cmdb, CMDB_SYSTEM_INTERFACE).get("results")
         vdoms = sorted(
             {r["vdom"] for r in rows if isinstance(r, dict) and isinstance(r.get("vdom"), str)}
             if isinstance(rows, list)
             else set()
         )
-        raw = {CMDB_SYSTEM_INTERFACE: cmdb}
-        for vdom in vdoms:
-            raw[monitor_interface_key(vdom)] = self.api_get(
+        return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
+
+    def get_ip_addresses(self) -> list[FortiGateIPAddress]:
+        """IPv4 addresses, one record per address: each interface's primary,
+        then its secondaries, with VDOM and VRF. Static interfaces give their
+        configured addresses; DHCP and PPPoE ones their current lease.
+        Interfaces without an address (0.0.0.0) give none; IPv6 isn't read."""
+        raw = self.get_ip_addresses_raw()
+        with self._attributed():
+            return parse_ip_addresses(raw[CMDB_SYSTEM_INTERFACE], _monitors(raw))
+
+    def get_ip_addresses_raw(self) -> dict[str, str]:
+        """The configuration read (secrets masked, as get_interfaces_raw()),
+        then one monitor read per VDOM that has a DHCP or PPPoE interface."""
+        cmdb = self._cmdb_interfaces()
+        with self._attributed():
+            vdoms = dynamic_vdoms(cmdb)
+        return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
+
+    def _cmdb_interfaces(self) -> str:
+        cmdb = mask_secrets(self.api_get(CMDB_SYSTEM_INTERFACE))
+        with self._attributed():
+            check_masked(cmdb, CMDB_SYSTEM_INTERFACE)
+        return cmdb
+
+    def _monitor_interfaces(self, vdoms: list[str]) -> dict[str, str]:
+        return {
+            monitor_interface_key(vdom): self.api_get(
                 MONITOR_SYSTEM_INTERFACE, vdom=vdom, params={"include_vlan": "true"}
             )
-        return raw
+            for vdom in vdoms
+        }
 
     @contextmanager
     def _attributed(self) -> Iterator[None]:
@@ -209,3 +233,9 @@ class FortiGate(Device):
             if exc.host is None:
                 exc.host = self.host
             raise
+
+
+def _monitors(raw: Mapping[str, str]) -> dict[str, str]:
+    """VDOM -> monitor body, from a raw mapping keyed by monitor_interface_key()."""
+    prefix = f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom="
+    return {key.removeprefix(prefix): text for key, text in raw.items() if key.startswith(prefix)}

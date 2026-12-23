@@ -23,6 +23,7 @@ with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
 | `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`, `FortiGate-VM64-AZURE`), serial, version (`v7.6.8`), build, `virtual` (FortiGate-VM or hardware). The unit the session reaches (in a cluster, see `get_ha_members()`). No uptime. |
 | `get_ha_members()` | `GET /api/v2/monitor/system/ha-peer` | Every HA cluster unit, this one included: serial, hostname, priority, virtual cluster, `primary`, `local`. Empty when standalone. |
 | `get_interfaces()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` per VDOM | Every configured interface: admin state, description, MTU, VDOM, type, alias, role, VLAN ID and parent; link state, MAC, speed and duplex from the monitor. Tunnels have no link state (`oper_up` None). `get_interfaces_raw()` masks password, secret and PSK values with `*`. |
+| `get_ip_addresses()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` for VDOMs with DHCP/PPPoE interfaces | IPv4, one record per address (primary, then secondaries) with VDOM, VRF (None for VRF 0) and addressing mode. Static: as configured; DHCP/PPPoE: the current address. `0.0.0.0` gives none. |
 
 ## What it sends
 
