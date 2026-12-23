@@ -37,6 +37,9 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/interface   (every interface's VDOM is listed)
     test_vrrp_probe:
       GET  /api/v2/cmdb/system/interface   (the VRRP groups inside each record)
+    test_lldp_probe:
+      GET  /api/v2/cmdb/system/interface   (lldp-reception/transmission settings)
+      GET  /api/v2/monitor/network/lldp/neighbors?vdom=<each VDOM>
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -78,6 +81,7 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
+    MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -453,3 +457,49 @@ def test_vrrp_probe(shared: FortiGate) -> None:
         print(f"    {key}: {shown} [{len(values)}/{len(groups)}]")
     ids = Counter(g.get("vrid") for g in groups)
     print(f"  vrid reused on several interfaces: {sum(1 for n in ids.values() if n > 1)}")
+
+
+#: LLDP neighbor fields printed with values when they're short words.
+_LLDP_WORDS = ("type", "port_id_type", "chassis_id_type", "status", "protocol")
+
+
+@needs_device
+def test_lldp_probe(shared: FortiGate) -> None:
+    # Key names, JSON types, counts and short protocol words: no system
+    # names, port or chassis IDs, addresses, descriptions or VDOM names.
+    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
+    names = {r.get("name") for r in rows}
+    print(f"\nLLDP probe: {len(rows)} interfaces")
+    for field in ("lldp-reception", "lldp-transmission"):
+        print(f"  {field}: {dict(sorted(Counter(str(r.get(field)) for r in rows).items()))}")
+    vdoms = sorted({r["vdom"] for r in rows if isinstance(r.get("vdom"), str)})
+    entries: list[dict[str, Any]] = []
+    for i, vdom in enumerate(vdoms):
+        try:
+            data = _envelope(shared.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom))
+        except NetSDKError as exc:
+            print(f"  VDOM #{i + 1}: {type(exc).__name__}: {exc.message}")
+            continue
+        results = data.get("results")
+        found = [e for e in (results if isinstance(results, list) else []) if isinstance(e, dict)]
+        print(
+            f"  VDOM #{i + 1}: status={data.get('status')} results: {_results_shape(data)}, "
+            f"envelope keys: {', '.join(sorted(data))}"
+        )
+        entries += found
+    print(f"  neighbors: {len(entries)}")
+    for key in sorted({k for e in entries for k in e}):
+        values = [e[key] for e in entries if key in e]
+        shown = ", ".join(sorted({_shape(v) for v in values}))
+        if key in _LLDP_WORDS:
+            words = {str(v) for v in values if isinstance(v, str | int) and len(str(v)) <= 16}
+            shown += f" values {sorted(words)[:10]}"
+        first = values[0]
+        if isinstance(first, dict):
+            shown += f" (keys: {', '.join(sorted(first))})"
+        elif isinstance(first, list) and first and isinstance(first[0], dict):
+            shown += f" (item keys: {', '.join(sorted(first[0]))})"
+        in_cmdb = sum(v in names for v in values if isinstance(v, str))
+        if in_cmdb:
+            shown += f"; equals a configured interface name: {in_cmdb}"
+        print(f"    {key}: {shown} [{len(values)}/{len(entries)}]")

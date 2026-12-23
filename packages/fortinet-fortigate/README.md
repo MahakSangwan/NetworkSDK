@@ -40,6 +40,7 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `GET /api/v2/monitor/system/status` | `get_facts()`, `api_get()` |
 | `GET /api/v2/monitor/system/ha-peer` | `get_ha_members()`, `api_get()` |
 | `GET /api/v2/monitor/system/interface` | `get_interfaces()`, `api_get(..., vdom=..., params={"include_vlan": "true"})` |
+| `GET /api/v2/monitor/network/lldp/neighbors` | `api_get(..., vdom=...)` |
 | `GET /api/v2/cmdb/system/vdom` | `get_vdoms()`, `api_get()` |
 | `GET /api/v2/cmdb/system/interface` | `get_interfaces()`, `api_get()` |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |

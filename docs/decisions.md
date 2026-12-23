@@ -90,6 +90,6 @@ WSL2.
 
 ## Open
 
-- FortiGate release (0.2.0, D49): not before the package reaches the Cisco SDKs' level (Mahak, 2026-12-23). Done: facts (VM flag), HA members, interfaces, IP addresses, aggregates, VDOMs. Remaining (Mahak, 2026-12-23): LLDP neighbors (`monitor/network/lldp/neighbors`, new endpoint). Dropped: VRRP (no FortiGate has it, Mahak checked several; the live VRRP probe stays: the `vrrp` field is always a list, empty on all 40 interfaces of the probed box) and inventory (not needed).
+- FortiGate release (0.2.0, D49): not before the package reaches the Cisco SDKs' level (Mahak, 2026-12-23). Done: facts (VM flag), HA members, interfaces, IP addresses, aggregates, VDOMs. Remaining (Mahak, 2026-12-23): LLDP neighbors (`GET /api/v2/monitor/network/lldp/neighbors` with `vdom`, approved by Mahak 2026-12-23, probed first). Dropped: VRRP (no FortiGate has it, Mahak checked several; the live VRRP probe stays: the `vrrp` field is always a list, empty on all 40 interfaces of the probed box) and inventory (not needed).
 
 - Deferred to their SDKs: WLC AireOS vs 9800; Firepower FMC vs FDM.

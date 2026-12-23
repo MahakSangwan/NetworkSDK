@@ -31,6 +31,8 @@ MONITOR_SYSTEM_HA_PEER = "/api/v2/monitor/system/ha-peer"
 #: Per VDOM: live interface state (link, speed, duplex); `include_vlan`
 #: adds VLAN interfaces.
 MONITOR_SYSTEM_INTERFACE = "/api/v2/monitor/system/interface"
+#: Per VDOM: LLDP neighbors learned on the VDOM's ports (approved 2026-12-23).
+MONITOR_NETWORK_LLDP_NEIGHBORS = "/api/v2/monitor/network/lldp/neighbors"
 #: Per VDOM: the VDOM's settings object (opmode, ...).
 CMDB_SYSTEM_SETTINGS = "/api/v2/cmdb/system/settings"
 
@@ -43,6 +45,7 @@ READ_PATHS: Mapping[str, frozenset[str]] = MappingProxyType(
         MONITOR_SYSTEM_STATUS: _VDOM,
         MONITOR_SYSTEM_HA_PEER: _VDOM,
         MONITOR_SYSTEM_INTERFACE: frozenset({"vdom", "include_vlan"}),
+        MONITOR_NETWORK_LLDP_NEIGHBORS: _VDOM,
         CMDB_SYSTEM_VDOM: _VDOM,
         CMDB_SYSTEM_INTERFACE: _VDOM,
         CMDB_SYSTEM_SETTINGS: _VDOM,
