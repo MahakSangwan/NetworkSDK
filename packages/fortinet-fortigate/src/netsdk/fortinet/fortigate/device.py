@@ -13,6 +13,7 @@ from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_VDOM,
+    MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
@@ -23,6 +24,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
+    FortiGateNeighbor,
     FortiGateVDOM,
 )
 from netsdk.fortinet.fortigate.parsers import (
@@ -30,12 +32,14 @@ from netsdk.fortinet.fortigate.parsers import (
     check_masked,
     dynamic_vdoms,
     envelope,
+    lldp_neighbors_key,
     mask_secrets,
     monitor_interface_key,
     parse_aggregates,
     parse_ha_peer,
     parse_interfaces,
     parse_ip_addresses,
+    parse_lldp_neighbors,
     parse_system_status,
     parse_vdoms,
 )
@@ -239,6 +243,25 @@ class FortiGate(Device):
 
     def get_vdoms_raw(self) -> dict[str, str]:
         return {CMDB_SYSTEM_VDOM: self.api_get(CMDB_SYSTEM_VDOM)}
+
+    def get_neighbors(self) -> list[FortiGateNeighbor]:
+        """LLDP neighbors of every VDOM, one record per neighbor per local
+        port, remote values as advertised (D35)."""
+        raw = self.get_neighbors_raw()
+        prefix = f"{MONITOR_NETWORK_LLDP_NEIGHBORS}?vdom="
+        texts = {k.removeprefix(prefix): v for k, v in raw.items() if k.startswith(prefix)}
+        with self._attributed():
+            return parse_lldp_neighbors(texts)
+
+    def get_neighbors_raw(self) -> dict[str, str]:
+        """The VDOM list, then one neighbor read per VDOM."""
+        vdoms_text = self.api_get(CMDB_SYSTEM_VDOM)
+        with self._attributed():
+            vdoms = [v.name for v in parse_vdoms(vdoms_text)]
+        raw = {CMDB_SYSTEM_VDOM: vdoms_text}
+        for vdom in vdoms:
+            raw[lldp_neighbors_key(vdom)] = self.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom)
+        return raw
 
     def _cmdb_interfaces(self) -> str:
         cmdb = mask_secrets(self.api_get(CMDB_SYSTEM_INTERFACE))

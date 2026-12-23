@@ -1,0 +1,25 @@
+{
+  "http_method": "GET",
+  "results": [
+    {
+      "port": 5,
+      "port_name": "port1",
+      "chassis_id": "00:de:fb:00:00:01",
+      "mac": "00:de:fb:00:00:41",
+      "port_id": "Ethernet1/41",
+      "port_desc": "to-fw1 port1",
+      "system_name": "core-sw1(FDO00000000)",
+      "system_desc": "Cisco Nexus Operating System (NX-OS) Software 10.4(5)",
+      "addresses": [{"address": "192.0.2.21", "type": "ipv4"}],
+      "ttl": 120
+    }
+  ],
+  "vdom": "root",
+  "path": "network",
+  "name": "lldp",
+  "action": "neighbors",
+  "status": "success",
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}

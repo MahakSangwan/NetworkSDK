@@ -9,7 +9,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
-from ipaddress import IPv4Address, IPv4Interface
+from ipaddress import IPv4Address, IPv4Interface, IPv6Address, ip_address
 from typing import Any
 
 from netsdk.core import ParseError
@@ -17,6 +17,7 @@ from netsdk.core.formats import Duplex
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_VDOM,
+    MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
@@ -28,6 +29,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
+    FortiGateNeighbor,
     FortiGateVDOM,
 )
 
@@ -562,3 +564,71 @@ def parse_vdoms(text: str) -> list[FortiGateVDOM]:
     for key in sorted(unknown):
         log.warning("%s: unknown VDOM field %r", path, key)
     return vdoms
+
+
+# -- LLDP neighbors (D62) -----------------------------------------------------------
+
+#: Fields seen live (7.6, 2026-12-23); others are logged by name.
+_LLDP_KEYS = frozenset(
+    {
+        "port",
+        "port_name",
+        "port_id",
+        "port_desc",
+        "chassis_id",
+        "mac",
+        "system_name",
+        "system_desc",
+        "addresses",
+        "ttl",
+    }
+)
+
+
+def lldp_neighbors_key(vdom: str) -> str:
+    """Raw-output key of one VDOM's neighbor read, as the request is sent."""
+    return f"{MONITOR_NETWORK_LLDP_NEIGHBORS}?vdom={vdom}"
+
+
+def parse_lldp_neighbors(texts: Mapping[str, str]) -> list[FortiGateNeighbor]:
+    """`monitor/network/lldp/neighbors` per VDOM (`texts`: VDOM -> body)."""
+    path = MONITOR_NETWORK_LLDP_NEIGHBORS
+    neighbors = []
+    unknown: set[str] = set()
+    for vdom, text in texts.items():
+        rows = envelope(text, path).get("results")
+        if not isinstance(rows, list):
+            raise ParseError(f"{path}: 'results' is not a list")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ParseError(f"{path}: a neighbor is not an object")
+            unknown |= set(row) - _LLDP_KEYS
+            local = optional_text(row, "port_name")
+            if local is None:
+                log.warning("%s: a neighbor has no local port name", path)
+            addresses: list[IPv4Address | IPv6Address] = []
+            items = row.get("addresses", [])
+            if not isinstance(items, list):
+                raise ParseError(f"{path}: 'addresses' is not a list")
+            for i, item in enumerate(items):
+                value = item.get("address") if isinstance(item, dict) else None
+                try:
+                    addresses.append(ip_address(value))  # type: ignore[arg-type]
+                except ValueError:
+                    log.warning("%s: management address #%d is not an IP address", path, i + 1)
+            neighbors.append(
+                FortiGateNeighbor(
+                    protocol="lldp",
+                    local_interface=local,
+                    remote_name=optional_text(row, "system_name"),
+                    remote_port=optional_text(row, "port_id"),
+                    remote_port_description=optional_text(row, "port_desc"),
+                    remote_chassis_id=optional_text(row, "chassis_id"),
+                    remote_description=optional_text(row, "system_desc"),
+                    management_addresses=tuple(addresses),
+                    vdom=vdom,
+                )
+            )
+    for key in sorted(unknown):
+        log.warning("%s: unknown neighbor field %r", path, key)
+    return neighbors

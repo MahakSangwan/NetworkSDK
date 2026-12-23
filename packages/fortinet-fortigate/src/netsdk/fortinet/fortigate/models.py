@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from netsdk.core import LAG, Facts, Interface, IPAddress, LAGMember, NetSDKModel
+from netsdk.core import LAG, Facts, Interface, IPAddress, LAGMember, Neighbor, NetSDKModel
 
 
 class FortiGateFacts(Facts):
@@ -122,3 +122,9 @@ class FortiGateVDOM(NetSDKModel):
     vdom_type: str | None = None
     #: Virtual cluster the VDOM belongs to (HA virtual clustering).
     vcluster_id: int | None = None
+
+
+class FortiGateNeighbor(Neighbor):
+    """LLDP neighbor plus the VDOM it was learned in (D62)."""
+
+    vdom: str = Field(min_length=1)

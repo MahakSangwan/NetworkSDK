@@ -10,6 +10,7 @@ from netsdk.fortinet.fortigate.models import (
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
+    FortiGateNeighbor,
     FortiGateVDOM,
 )
 from netsdk.fortinet.fortigate.transport import AuthMethod, AuthMode, FortiGateRESTTransport
@@ -27,6 +28,7 @@ __all__ = [
     "FortiGateHAMember",
     "FortiGateIPAddress",
     "FortiGateInterface",
+    "FortiGateNeighbor",
     "FortiGateRESTTransport",
     "FortiGateVDOM",
 ]

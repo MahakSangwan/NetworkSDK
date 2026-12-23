@@ -19,7 +19,7 @@ version.
 ### Added
 
 - **fortinet-fortigate** (new package, REST API, D55): `get_facts()`,
-  `get_ha_members()`, `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `get_vdoms()`.
+  `get_ha_members()`, `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `get_vdoms()`, `get_neighbors()`.
 
 ## 0.1.4 (2026-12-15)
 

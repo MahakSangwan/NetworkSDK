@@ -37,9 +37,10 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/interface   (every interface's VDOM is listed)
     test_vrrp_probe:
       GET  /api/v2/cmdb/system/interface   (the VRRP groups inside each record)
-    test_lldp_probe:
-      GET  /api/v2/cmdb/system/interface   (lldp-reception/transmission settings)
+    test_get_neighbors:
+      GET  /api/v2/cmdb/system/vdom
       GET  /api/v2/monitor/network/lldp/neighbors?vdom=<each VDOM>
+      GET  /api/v2/cmdb/system/interface   (local ports are configured ones)
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -81,7 +82,6 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
-    MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -107,6 +107,13 @@ needs_device = pytest.mark.skipif(
 )
 
 
+def _require(ok: bool, message: str) -> None:
+    """Fail with `message` only. A plain assert would let pytest print the
+    objects compared (names, serials, addresses) into pasted output."""
+    if not ok:
+        pytest.fail(message, pytrace=False)
+
+
 def _verify() -> Verify:
     if VERIFY_SETTING == "1":
         return True
@@ -123,7 +130,8 @@ class _HostHidden(logging.Formatter):
 
 def _envelope(body: str) -> dict[str, Any]:
     data = json.loads(body)
-    assert isinstance(data, dict), f"response is a JSON {type(data).__name__}, not an object"
+    if not isinstance(data, dict):
+        pytest.fail(f"response is a JSON {type(data).__name__}, not an object", pytrace=False)
     return data
 
 
@@ -190,14 +198,16 @@ def test_probe(shared: FortiGate) -> None:
 
     vdoms_env = _envelope(dev.api_get(CMDB_SYSTEM_VDOM))
     vdom_rows = vdoms_env.get("results")
-    assert isinstance(vdom_rows, list), f"VDOM results: {_results_shape(vdoms_env)}"
+    if not isinstance(vdom_rows, list):
+        pytest.fail(f"VDOM results: {_results_shape(vdoms_env)}", pytrace=False)
     vdoms = [row.get("name") for row in vdom_rows if isinstance(row, dict)]
     print(f"3. VDOMs: {len(vdoms)}, all named: {all(isinstance(v, str) and v for v in vdoms)}")
     print(f"   'root' among them: {'root' in vdoms}")
 
     ifaces_env = _envelope(dev.api_get(CMDB_SYSTEM_INTERFACE))
     iface_rows = ifaces_env.get("results")
-    assert isinstance(iface_rows, list), f"interface results: {_results_shape(ifaces_env)}"
+    if not isinstance(iface_rows, list):
+        pytest.fail(f"interface results: {_results_shape(ifaces_env)}", pytrace=False)
     print(f"4. interfaces: {len(iface_rows)}")
     if iface_rows:
         print(
@@ -239,9 +249,9 @@ def test_get_facts(shared: FortiGate) -> None:
     # The first 4 characters are the model family (e.g. FGVM on VMs), not identifying.
     print(f"\nhostname: set\nserial_number: set, prefix {facts.serial_number[:4]!r}")
     print("\n".join(f"{name}: {value}" for name, value in shown.items()))
-    assert facts.vendor == "Fortinet"
-    assert facts.model == f"{facts.model_name}-{facts.model_number}"
-    assert facts.virtual is not None, "VM signals disagree: see the warning"
+    _require(facts.vendor == "Fortinet", "vendor is not Fortinet")
+    _require(facts.model == f"{facts.model_name}-{facts.model_number}", "model is not name-number")
+    _require(facts.virtual is not None, "VM signals disagree: see the warning")
 
 
 @needs_device
@@ -259,12 +269,12 @@ def test_get_ha_members(shared: FortiGate) -> None:
     if not members:
         return
     local = [m for m in members if m.local]
-    assert len(local) == 1, "exactly one member should be this unit"
-    assert local[0].serial_number == facts.serial_number
-    assert local[0].hostname == facts.hostname
+    _require(len(local) == 1, f"{len(local)} members are this unit, expected 1")
+    _require(local[0].serial_number == facts.serial_number, "local serial differs from facts")
+    _require(local[0].hostname == facts.hostname, "local hostname differs from facts")
     for vcluster in {m.vcluster_id for m in members}:
         primaries = [m for m in members if m.vcluster_id == vcluster and m.primary]
-        assert len(primaries) == 1, f"virtual cluster {vcluster}: {len(primaries)} primaries"
+        _require(len(primaries) == 1, f"virtual cluster {vcluster}: {len(primaries)} primaries")
 
 
 @needs_device
@@ -304,7 +314,8 @@ def test_get_interfaces(shared: FortiGate) -> None:
     pairs = Counter(f"{i.configured_speed}->{i.speed}" for i in forced)
     print(f"  up links with a forced speed (configured->reported): {dict(sorted(pairs.items()))}")
     for i in forced:
-        assert i.speed == int(str(i.configured_speed)[:-4]) * 1000
+        expected = int(str(i.configured_speed)[:-4]) * 1000
+        _require(i.speed == expected, f"forced {i.configured_speed} reports {i.speed} kbit/s")
 
     raw = shared.get_interfaces_raw()
     cmdb_rows = _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
@@ -315,8 +326,8 @@ def test_get_interfaces(shared: FortiGate) -> None:
         if isinstance(v, str) and any(w in k.lower() for w in ("password", "secret", "psk"))
     )
     print(f"  raw secret fields: {dict(sorted(secrets.items()))}; monitor reads: {len(raw) - 1}")
-    assert "OTHER" not in secrets
-    assert len(raw) - 1 == len(vdoms)
+    _require("OTHER" not in secrets, f"{secrets['OTHER']} secret field(s) not masked")
+    _require(len(raw) - 1 == len(vdoms), f"{len(raw) - 1} monitor reads for {len(vdoms)} VDOMs")
 
 
 @needs_device
@@ -334,9 +345,10 @@ def test_get_ip_addresses(shared: FortiGate) -> None:
     print(f"  VRFs: {dict(sorted(Counter(str(r.vrf) for r in records).items()))}")
     prefixes = Counter(r.address.network.prefixlen for r in records)
     print(f"  prefix lengths: {dict(sorted(prefixes.items()))}")
-    assert all(r.address.version == 4 for r in records)
+    _require(all(r.address.version == 4 for r in records), "a non-IPv4 address")
     for r in primaries:
-        assert sum(1 for p in primaries if p.interface == r.interface) == 1, "one primary each"
+        count = sum(1 for p in primaries if p.interface == r.interface)
+        _require(count == 1, f"an interface has {count} primary addresses")
 
     # The monitor mask must be a prefix length: compare static primaries.
     raw = shared.get_interfaces_raw()
@@ -350,7 +362,7 @@ def test_get_ip_addresses(shared: FortiGate) -> None:
         for r in static
     )
     print(f"  static primaries matching the monitor ip/mask: {same}/{len(static)}")
-    assert same == len(static)
+    _require(same == len(static), f"{len(static) - same} static primaries differ from the monitor")
     dynamic = [
         row
         for row in _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
@@ -380,7 +392,7 @@ def test_get_aggregates(shared: FortiGate) -> None:
     members = [m.interface for a in aggregates for m in a.members]
     known = sum(m in interfaces for m in members)
     print(f"  members that are configured interfaces: {known}/{len(members)}")
-    assert all(m in interfaces for m in members)
+    _require(known == len(members), f"{len(members) - known} members aren't configured interfaces")
     # A VLAN with link up on an aggregate means the aggregate is up.
     state = {a.name: a.oper_up for a in aggregates}
     vlans = [i for i in interfaces.values() if i.type == "vlan" and i.parent in state]
@@ -389,7 +401,7 @@ def test_get_aggregates(shared: FortiGate) -> None:
         f"  VLANs on aggregates: {len(vlans)}, up: {sum(bool(i.oper_up) for i in vlans)}, "
         f"up on an aggregate derived down: {len(up_on_down)}"
     )
-    assert not up_on_down
+    _require(not up_on_down, f"{len(up_on_down)} VLANs up on aggregates derived down")
 
 
 @needs_device
@@ -403,12 +415,12 @@ def test_get_vdoms(shared: FortiGate) -> None:
     print(f"  vcluster_id: {dict(sorted(Counter(str(v.vcluster_id) for v in vdoms).items()))}")
     same_short = sum(v.short_name == v.name for v in vdoms)
     print(f"  short name equals name: {same_short}/{len(vdoms)}")
-    assert len({v.name for v in vdoms}) == len(vdoms)
+    _require(len({v.name for v in vdoms}) == len(vdoms), "VDOM names are not unique")
     names = {v.name for v in vdoms}
     rows_if = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
     listed = sum(r.get("vdom") in names for r in rows_if)
     print(f"  interfaces in a listed VDOM: {listed}/{len(rows_if)}")
-    assert listed == len(rows_if)
+    _require(listed == len(rows_if), f"{len(rows_if) - listed} interfaces in no listed VDOM")
 
 
 def _shape(value: Any) -> str:
@@ -459,47 +471,31 @@ def test_vrrp_probe(shared: FortiGate) -> None:
     print(f"  vrid reused on several interfaces: {sum(1 for n in ids.values() if n > 1)}")
 
 
-#: LLDP neighbor fields printed with values when they're short words.
-_LLDP_WORDS = ("type", "port_id_type", "chassis_id_type", "status", "protocol")
-
-
 @needs_device
-def test_lldp_probe(shared: FortiGate) -> None:
-    # Key names, JSON types, counts and short protocol words: no system
-    # names, port or chassis IDs, addresses, descriptions or VDOM names.
+def test_get_neighbors(shared: FortiGate) -> None:
+    # Counts only: no names, ports, chassis IDs, addresses or VDOM names.
+    neighbors = shared.get_neighbors()
+    vdoms = [v.name for v in shared.get_vdoms()] if neighbors else []
+    per_vdom = Counter(n.vdom for n in neighbors)
+    print(f"\nLLDP neighbors: {len(neighbors)}")
+    print(
+        "  per VDOM, by position: "
+        + ", ".join(f"#{vdoms.index(v) + 1}={c}" for v, c in sorted(per_vdom.items()))
+    )
+    for field in (
+        "local_interface",
+        "remote_name",
+        "remote_port",
+        "remote_port_description",
+        "remote_chassis_id",
+        "remote_description",
+    ):
+        filled = sum(getattr(n, field) is not None for n in neighbors)
+        print(f"  {field} set: {filled}/{len(neighbors)}")
+    versions = Counter(f"ipv{a.version}" for n in neighbors for a in n.management_addresses)
+    print(f"  management addresses: {dict(sorted(versions.items()))}")
     rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
     names = {r.get("name") for r in rows}
-    print(f"\nLLDP probe: {len(rows)} interfaces")
-    for field in ("lldp-reception", "lldp-transmission"):
-        print(f"  {field}: {dict(sorted(Counter(str(r.get(field)) for r in rows).items()))}")
-    vdoms = sorted({r["vdom"] for r in rows if isinstance(r.get("vdom"), str)})
-    entries: list[dict[str, Any]] = []
-    for i, vdom in enumerate(vdoms):
-        try:
-            data = _envelope(shared.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom))
-        except NetSDKError as exc:
-            print(f"  VDOM #{i + 1}: {type(exc).__name__}: {exc.message}")
-            continue
-        results = data.get("results")
-        found = [e for e in (results if isinstance(results, list) else []) if isinstance(e, dict)]
-        print(
-            f"  VDOM #{i + 1}: status={data.get('status')} results: {_results_shape(data)}, "
-            f"envelope keys: {', '.join(sorted(data))}"
-        )
-        entries += found
-    print(f"  neighbors: {len(entries)}")
-    for key in sorted({k for e in entries for k in e}):
-        values = [e[key] for e in entries if key in e]
-        shown = ", ".join(sorted({_shape(v) for v in values}))
-        if key in _LLDP_WORDS:
-            words = {str(v) for v in values if isinstance(v, str | int) and len(str(v)) <= 16}
-            shown += f" values {sorted(words)[:10]}"
-        first = values[0]
-        if isinstance(first, dict):
-            shown += f" (keys: {', '.join(sorted(first))})"
-        elif isinstance(first, list) and first and isinstance(first[0], dict):
-            shown += f" (item keys: {', '.join(sorted(first[0]))})"
-        in_cmdb = sum(v in names for v in values if isinstance(v, str))
-        if in_cmdb:
-            shown += f"; equals a configured interface name: {in_cmdb}"
-        print(f"    {key}: {shown} [{len(values)}/{len(entries)}]")
+    known = sum(n.local_interface in names for n in neighbors)
+    print(f"  local ports that are configured interfaces: {known}/{len(neighbors)}")
+    _require(known == len(neighbors), f"{len(neighbors) - known} local ports not configured")
