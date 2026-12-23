@@ -4,6 +4,8 @@ from importlib.metadata import version
 
 from netsdk.fortinet.fortigate.device import FortiGate
 from netsdk.fortinet.fortigate.models import (
+    FortiGateAggregate,
+    FortiGateAggregateMember,
     FortiGateFacts,
     FortiGateHAMember,
     FortiGateInterface,
@@ -18,6 +20,8 @@ __all__ = [
     "AuthMethod",
     "AuthMode",
     "FortiGate",
+    "FortiGateAggregate",
+    "FortiGateAggregateMember",
     "FortiGateFacts",
     "FortiGateHAMember",
     "FortiGateIPAddress",

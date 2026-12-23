@@ -38,6 +38,9 @@ class NXOSFacts(Facts):
 class NXOSInterface(Interface):
     """Interface plus what NX-OS `show interface` adds. Extras are None when absent."""
 
+    #: Always reported on this OS (core allows None for other vendors, D58).
+    oper_up: bool
+
     #: Why the interface is down, as printed: "Link not connected",
     #: "XCVR not inserted", "Administratively down". None when up.
     state_reason: str | None = None
@@ -128,6 +131,8 @@ class NXOSNeighbor(Neighbor):
 class NXOSPortChannelMember(LAGMember):
     """Port-channel member plus its NX-OS flag (D46)."""
 
+    #: Always reported on NX-OS (core allows None for other vendors, D60).
+    bundled: bool
     #: As printed: "P" up in port-channel, "D" down, "s" suspended,
     #: "I" individual, "H" hot-standby, "r" module removed, ...
     status: str

@@ -35,6 +35,9 @@ class IOSFacts(Facts):
 class IOSInterface(Interface):
     """Interface plus what IOS `show interfaces` adds. Extras are None when absent."""
 
+    #: Always reported on this OS (core allows None for other vendors, D58).
+    oper_up: bool
+
     #: State as printed, e.g. "up", "down", "administratively down", "reset".
     link_status: str
     #: Line protocol as printed, e.g. "up (connected)", "down (err-disabled)".

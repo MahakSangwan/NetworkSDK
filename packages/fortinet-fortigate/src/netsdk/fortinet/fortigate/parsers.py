@@ -21,6 +21,8 @@ from netsdk.fortinet.fortigate.endpoints import (
     MONITOR_SYSTEM_STATUS,
 )
 from netsdk.fortinet.fortigate.models import (
+    FortiGateAggregate,
+    FortiGateAggregateMember,
     FortiGateFacts,
     FortiGateHAMember,
     FortiGateInterface,
@@ -444,3 +446,86 @@ def parse_ip_addresses(
             if address is not None:
                 records.append(FortiGateIPAddress(address=address, secondary=True, **common))
     return records
+
+
+# -- aggregates (D60) -----------------------------------------------------------
+
+#: Interface types get_aggregates() reports.
+AGGREGATE_TYPES = frozenset({"aggregate", "redundant"})
+_LACP_PROTOCOLS = {"active": "lacp", "passive": "lacp", "static": "static"}
+
+
+def aggregate_vdoms(cmdb_text: str) -> list[str]:
+    """VDOMs with an aggregate or redundant interface, whose monitor is read."""
+    rows = envelope(cmdb_text, CMDB_SYSTEM_INTERFACE).get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{CMDB_SYSTEM_INTERFACE}: 'results' is not a list")
+    return sorted(
+        {
+            r["vdom"]
+            for r in rows
+            if isinstance(r, dict)
+            and r.get("type") in AGGREGATE_TYPES
+            and isinstance(r.get("vdom"), str)
+        }
+    )
+
+
+def parse_aggregates(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[FortiGateAggregate]:
+    """Aggregate and redundant interfaces with members and member link state."""
+    path = CMDB_SYSTEM_INTERFACE
+    data = envelope(cmdb_text, path)
+    rows = data.get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{path}: 'results' is not a list")
+    live: dict[str, dict[str, Any]] = {}
+    for text in monitor_texts.values():
+        live.update(_monitor_entries(text, MONITOR_SYSTEM_INTERFACE))
+
+    aggregates = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("type") not in AGGREGATE_TYPES:
+            continue
+        name = required_text(row, "name", path)
+        kind = row["type"]
+        items = row.get("member", [])
+        if not isinstance(items, list):
+            raise ParseError(f"{path}: interface {name}: 'member' is not a list")
+        members = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise ParseError(f"{path}: interface {name}: a member is not an object")
+            port = required_text(item, "interface-name", f"{path}: interface {name}: member")
+            link = live.get(port, {}).get("link")
+            if link is not None and not isinstance(link, bool):
+                raise ParseError(
+                    f"{MONITOR_SYSTEM_INTERFACE}: interface {port}: 'link' is not true/false"
+                )
+            if link is None:
+                log.warning("%s: aggregate %s: a member has no link state", path, name)
+            members.append(FortiGateAggregateMember(interface=port, bundled=None, link_up=link))
+
+        lacp_mode = optional_text(row, "lacp-mode") if kind == "aggregate" else None
+        protocol = None
+        if lacp_mode is not None:
+            protocol = _LACP_PROTOCOLS.get(lacp_mode)
+            if protocol is None:
+                log.warning("%s: aggregate %s: unknown lacp-mode %r", path, name, lacp_mode)
+        min_links = row.get("min-links", 1) if kind == "aggregate" else 1
+        if isinstance(min_links, bool) or not isinstance(min_links, int) or min_links < 1:
+            log.warning("%s: aggregate %s: 'min-links' is not a count; using 1", path, name)
+            min_links = 1
+        up = sum(m.link_up is True for m in members)
+        aggregates.append(
+            FortiGateAggregate(
+                name=name,
+                oper_up=up >= min_links,
+                protocol=protocol,
+                members=tuple(members),
+                vdom=required_text(row, "vdom", path),
+                type=kind,
+                lacp_mode=lacp_mode,
+                min_links=min_links,
+            )
+        )
+    return aggregates

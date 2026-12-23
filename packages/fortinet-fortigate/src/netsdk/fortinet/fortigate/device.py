@@ -17,17 +17,20 @@ from netsdk.fortinet.fortigate.endpoints import (
     MONITOR_SYSTEM_STATUS,
 )
 from netsdk.fortinet.fortigate.models import (
+    FortiGateAggregate,
     FortiGateFacts,
     FortiGateHAMember,
     FortiGateInterface,
     FortiGateIPAddress,
 )
 from netsdk.fortinet.fortigate.parsers import (
+    aggregate_vdoms,
     check_masked,
     dynamic_vdoms,
     envelope,
     mask_secrets,
     monitor_interface_key,
+    parse_aggregates,
     parse_ha_peer,
     parse_interfaces,
     parse_ip_addresses,
@@ -208,6 +211,21 @@ class FortiGate(Device):
         cmdb = self._cmdb_interfaces()
         with self._attributed():
             vdoms = dynamic_vdoms(cmdb)
+        return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
+
+    def get_aggregates(self) -> list[FortiGateAggregate]:
+        """Aggregate (802.3ad) and redundant interfaces: members, LACP mode,
+        protocol, each member's link, and `oper_up` derived from min-links."""
+        raw = self.get_aggregates_raw()
+        with self._attributed():
+            return parse_aggregates(raw[CMDB_SYSTEM_INTERFACE], _monitors(raw))
+
+    def get_aggregates_raw(self) -> dict[str, str]:
+        """The configuration read (secrets masked, as get_interfaces_raw()),
+        then one monitor read per VDOM that has an aggregate."""
+        cmdb = self._cmdb_interfaces()
+        with self._attributed():
+            vdoms = aggregate_vdoms(cmdb)
         return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
 
     def _cmdb_interfaces(self) -> str:

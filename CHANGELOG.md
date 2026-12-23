@@ -9,14 +9,17 @@ version.
 ### Changed
 
 - **core, `Interface.oper_up`** is now `bool | None`: None when the device
-  reports no link state for that interface (FortiGate tunnels). IOS and
-  NX-OS still always set it. Code that tests `iface.oper_up is False`
+  reports no link state for that interface (FortiGate tunnels).
+  `IOSInterface` and `NXOSInterface` still declare it `bool`. Code that tests `iface.oper_up is False`
   should decide what None means for it.
+- **core, `LAGMember.bundled`** is now `bool | None`: None when the device
+  doesn't report whether a member is bundled (FortiGate).
+  `NXOSPortChannelMember` still declares it `bool`.
 
 ### Added
 
 - **fortinet-fortigate** (new package, REST API, D55): `get_facts()`,
-  `get_ha_members()`, `get_interfaces()`, `get_ip_addresses()`.
+  `get_ha_members()`, `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`.
 
 ## 0.1.4 (2026-12-15)
 

@@ -160,8 +160,9 @@ class LAGMember(NetSDKModel):
     #: Full name, joining `Interface.name`.
     interface: str = Field(min_length=1)
     #: Actually carrying traffic in the bundle; False when down, suspended,
-    #: standby or running individually.
-    bundled: bool
+    #: standby or running individually. None when the device doesn't say
+    #: (FortiGate, D60).
+    bundled: bool | None
 
 
 class LAG(NetSDKModel):

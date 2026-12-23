@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from netsdk.core import Facts, Interface, IPAddress, NetSDKModel
+from netsdk.core import LAG, Facts, Interface, IPAddress, LAGMember, NetSDKModel
 
 
 class FortiGateFacts(Facts):
@@ -86,3 +86,27 @@ class FortiGateIPAddress(IPAddress):
     vdom: str = Field(min_length=1)
     #: Interface addressing mode as configured: "static", "dhcp", "pppoe".
     mode: str | None = None
+
+
+class FortiGateAggregateMember(LAGMember):
+    """Aggregate member (D60). `bundled` is None: FortiOS doesn't say."""
+
+    #: The member port's link, from the monitor; None when it isn't listed.
+    link_up: bool | None = None
+
+
+class FortiGateAggregate(LAG):
+    """An aggregate (802.3ad) or redundant (active-backup) interface (D60).
+
+    `oper_up` is derived: up when at least `min_links` members have link up
+    (one for redundant interfaces), as FortiOS decides; the monitor doesn't
+    report aggregates themselves.
+    """
+
+    vdom: str = Field(min_length=1)
+    #: "aggregate" or "redundant".
+    type: str
+    #: As configured: "active", "passive", "static"; None on redundant ones.
+    lacp_mode: str | None = None
+    min_links: int = Field(default=1, ge=1)
+    members: tuple[FortiGateAggregateMember, ...] = ()

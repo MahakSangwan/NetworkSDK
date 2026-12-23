@@ -26,6 +26,12 @@ agreed for these tests. All tests share one session; in order:
            with a DHCP/PPPoE interface>
       then get_interfaces_raw() (as test_get_interfaces) to check the monitor
       mask is a prefix length against static addresses
+    test_get_aggregates:
+      GET  /api/v2/cmdb/system/interface
+      GET  /api/v2/monitor/system/interface?include_vlan=true&vdom=<each VDOM
+           with an aggregate or redundant interface>
+      then get_interfaces() (as test_get_interfaces) to check derived state
+      against the VLANs on each aggregate
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -343,3 +349,35 @@ def test_get_ip_addresses(shared: FortiGate) -> None:
     ]
     with_lease = {r.interface for r in records if r.mode in ("dhcp", "pppoe")}
     print(f"  DHCP/PPPoE interfaces: {len(dynamic)}, with an address: {len(with_lease)}")
+
+
+@needs_device
+def test_get_aggregates(shared: FortiGate) -> None:
+    # Counts and config words only: no names.
+    aggregates = shared.get_aggregates()
+    print(f"\naggregates: {len(aggregates)} in {len({a.vdom for a in aggregates})} VDOM(s)")
+    print(f"  by type: {dict(sorted(Counter(a.type for a in aggregates).items()))}")
+    modes = Counter(f"{a.lacp_mode}->{a.protocol}" for a in aggregates)
+    print(f"  lacp-mode->protocol: {dict(sorted(modes.items()))}")
+    print(f"  min-links: {dict(sorted(Counter(a.min_links for a in aggregates).items()))}")
+    print(f"  members each: {dict(sorted(Counter(len(a.members) for a in aggregates).items()))}")
+    links = Counter(str(m.link_up) for a in aggregates for m in a.members)
+    print(f"  member link_up: {dict(sorted(links.items()))}")
+    print(
+        f"  oper_up (derived): {dict(sorted(Counter(str(a.oper_up) for a in aggregates).items()))}"
+    )
+
+    interfaces = {i.name: i for i in shared.get_interfaces()}
+    members = [m.interface for a in aggregates for m in a.members]
+    known = sum(m in interfaces for m in members)
+    print(f"  members that are configured interfaces: {known}/{len(members)}")
+    assert all(m in interfaces for m in members)
+    # A VLAN with link up on an aggregate means the aggregate is up.
+    state = {a.name: a.oper_up for a in aggregates}
+    vlans = [i for i in interfaces.values() if i.type == "vlan" and i.parent in state]
+    up_on_down = [i for i in vlans if i.oper_up and not state[str(i.parent)]]
+    print(
+        f"  VLANs on aggregates: {len(vlans)}, up: {sum(bool(i.oper_up) for i in vlans)}, "
+        f"up on an aggregate derived down: {len(up_on_down)}"
+    )
+    assert not up_on_down
