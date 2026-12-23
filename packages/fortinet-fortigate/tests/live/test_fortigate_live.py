@@ -35,6 +35,8 @@ agreed for these tests. All tests share one session; in order:
     test_get_vdoms:
       GET  /api/v2/cmdb/system/vdom
       GET  /api/v2/cmdb/system/interface   (every interface's VDOM is listed)
+    test_vrrp_probe:
+      GET  /api/v2/cmdb/system/interface   (the VRRP groups inside each record)
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -403,3 +405,51 @@ def test_get_vdoms(shared: FortiGate) -> None:
     listed = sum(r.get("vdom") in names for r in rows_if)
     print(f"  interfaces in a listed VDOM: {listed}/{len(rows_if)}")
     assert listed == len(rows_if)
+
+
+def _shape(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int | float):
+        return "number"
+    if isinstance(value, str):
+        return "string" if value else "empty string"
+    if isinstance(value, list):
+        return f"list of {len(value)}"
+    return "object"
+
+
+#: VRRP group fields whose values are config words, safe to print.
+_VRRP_WORDS = ("version", "status", "preempt", "accept-mode", "ignore-default-route")
+
+
+@needs_device
+def test_vrrp_probe(shared: FortiGate) -> None:
+    # Key names, JSON types, counts and config words: no addresses or names.
+    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
+    with_vrrp = [r for r in rows if r.get("vrrp")]
+    groups = [g for r in with_vrrp for g in r["vrrp"] if isinstance(g, dict)]
+    print(
+        f"\nVRRP probe: {len(rows)} interfaces, 'vrrp' field types "
+        f"{dict(sorted(Counter(_shape(r.get('vrrp')) for r in rows).items()))}"
+    )
+    print(f"  interfaces with VRRP: {len(with_vrrp)}, groups: {len(groups)}")
+    types = Counter(str(r.get("type")) for r in with_vrrp)
+    print(f"  by interface type: {dict(sorted(types.items()))}")
+    vmac = Counter(str(r.get("vrrp-virtual-mac")) for r in with_vrrp)
+    print(f"  vrrp-virtual-mac: {dict(sorted(vmac.items()))}")
+    v6 = [r for r in rows if isinstance(r.get("ipv6"), dict) and r["ipv6"].get("vrrp6")]
+    print(f"  interfaces with IPv6 VRRP (ipv6.vrrp6): {len(v6)}")
+    keys = sorted({k for g in groups for k in g})
+    for key in keys:
+        values = [g[key] for g in groups if key in g]
+        shown = ", ".join(sorted({_shape(v) for v in values}))
+        if key in _VRRP_WORDS:
+            shown += f" values {dict(sorted(Counter(str(v) for v in values).items()))}"
+        if isinstance(values[0], list) and values[0] and isinstance(values[0][0], dict):
+            shown += f" (item keys: {', '.join(sorted(values[0][0]))})"
+        print(f"    {key}: {shown} [{len(values)}/{len(groups)}]")
+    ids = Counter(g.get("vrid") for g in groups)
+    print(f"  vrid reused on several interfaces: {sum(1 for n in ids.values() if n > 1)}")
