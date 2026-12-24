@@ -20,6 +20,7 @@ from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_VDOM,
+    CMDB_SYSTEM_VIRTUAL_SWITCH,
     MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
@@ -39,6 +40,7 @@ from netsdk.fortinet.fortigate.parsers import (
     check_masked,
     dynamic_vdoms,
     envelope,
+    has_hardware_switch,
     is_unavailable,
     lldp_neighbors_key,
     mask_secrets,
@@ -191,16 +193,20 @@ class FortiGate(Device):
 
     def get_interfaces(self) -> list[FortiGateInterface]:
         """Every configured interface of every VDOM, with admin state,
-        description, MTU, VDOM, type, VLAN, and the live link state, MAC,
+        description, MTU, VDOM, type, VLAN, the hardware or software switch
+        it is a member of (`switch`), and the live link state, MAC,
         speed and duplex where FortiOS reports them (not for tunnels)."""
         raw = self.get_interfaces_raw()
         with self._attributed():
-            return parse_interfaces(raw[CMDB_SYSTEM_INTERFACE], _monitors(raw))
+            return parse_interfaces(
+                raw[CMDB_SYSTEM_INTERFACE], _monitors(raw), raw.get(CMDB_SYSTEM_VIRTUAL_SWITCH)
+            )
 
     def get_interfaces_raw(self) -> dict[str, str]:
         """The configuration read, with every password, secret and PSK value
-        masked to `*` of the same length, then one monitor read per VDOM
-        that has interfaces (`include_vlan=true`)."""
+        masked to `*` of the same length, then the hardware switches (only
+        when there is one), then one monitor read per VDOM that has
+        interfaces (`include_vlan=true`)."""
         cmdb = self._cmdb_interfaces()
         with self._attributed():
             rows = envelope(cmdb, CMDB_SYSTEM_INTERFACE).get("results")
@@ -209,7 +215,10 @@ class FortiGate(Device):
             if isinstance(rows, list)
             else set()
         )
-        return {CMDB_SYSTEM_INTERFACE: cmdb, **self._monitor_interfaces(vdoms)}
+        raw = {CMDB_SYSTEM_INTERFACE: cmdb}
+        if has_hardware_switch(cmdb):
+            raw[CMDB_SYSTEM_VIRTUAL_SWITCH] = self.api_get(CMDB_SYSTEM_VIRTUAL_SWITCH)
+        return {**raw, **self._monitor_interfaces(vdoms)}
 
     def get_ip_addresses(self) -> list[FortiGateIPAddress]:
         """IPv4 addresses, one record per address: each interface's primary,

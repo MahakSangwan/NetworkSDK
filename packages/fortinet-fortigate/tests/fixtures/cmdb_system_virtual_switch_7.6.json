@@ -1,0 +1,32 @@
+{
+  "http_method": "GET",
+  "revision": "0",
+  "results": [
+    {
+      "name": "lan",
+      "q_origin_key": "lan",
+      "physical-switch": "sw0",
+      "vlan": 0,
+      "port": [
+        {
+          "name": "port2",
+          "q_origin_key": "port2",
+          "alias": ""
+        },
+        {
+          "name": "port3",
+          "q_origin_key": "port3",
+          "alias": ""
+        }
+      ]
+    }
+  ],
+  "vdom": "root",
+  "path": "system",
+  "name": "virtual-switch",
+  "status": "success",
+  "http_status": 200,
+  "serial": "FG100FTK00000000",
+  "version": "v7.6.8",
+  "build": 3744
+}

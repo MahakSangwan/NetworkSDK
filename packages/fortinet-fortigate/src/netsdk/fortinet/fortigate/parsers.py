@@ -17,6 +17,7 @@ from netsdk.core.formats import Duplex
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_VDOM,
+    CMDB_SYSTEM_VIRTUAL_SWITCH,
     MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_HA_PEER,
     MONITOR_SYSTEM_INTERFACE,
@@ -260,9 +261,44 @@ def _monitor_entries(text: str, path: str) -> dict[str, dict[str, Any]]:
     return entries
 
 
-def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[FortiGateInterface]:
+def has_hardware_switch(cmdb_text: str) -> bool:
+    """Whether any configured interface is a hardware switch."""
+    rows = envelope(cmdb_text, CMDB_SYSTEM_INTERFACE).get("results")
+    return isinstance(rows, list) and any(
+        isinstance(row, dict) and row.get("type") == "hard-switch" for row in rows
+    )
+
+
+def _hardware_switch_ports(text: str) -> dict[str, str]:
+    """`cmdb/system/virtual-switch`: member port name -> switch name."""
+    path = CMDB_SYSTEM_VIRTUAL_SWITCH
+    rows = envelope(text, path).get("results")
+    if not isinstance(rows, list):
+        raise ParseError(f"{path}: 'results' is not a list")
+    ports: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ParseError(f"{path}: a switch is not an object")
+        switch = required_text(row, "name", path)
+        items = row.get("port", [])
+        if not isinstance(items, list):
+            raise ParseError(f"{path}: switch {switch}: 'port' is not a list")
+        for item in items:
+            if not isinstance(item, dict):
+                raise ParseError(f"{path}: switch {switch}: a port is not an object")
+            port = required_text(item, "name", f"{path}: switch {switch}: port")
+            if ports.setdefault(port, switch) != switch:
+                raise ParseError(f"{path}: port {port} is in more than one switch")
+    return ports
+
+
+def parse_interfaces(
+    cmdb_text: str, monitor_texts: Mapping[str, str], switch_text: str | None = None
+) -> list[FortiGateInterface]:
     """`cmdb/system/interface` plus each VDOM's `monitor/system/interface`
-    (`include_vlan=true`), joined by name; `monitor_texts` maps VDOM to body."""
+    (`include_vlan=true`), joined by name; `monitor_texts` maps VDOM to body.
+    `switch_text` is `cmdb/system/virtual-switch`, when there is a hardware
+    switch: its ports don't name it, software switch members do."""
     cmdb_path = CMDB_SYSTEM_INTERFACE
     data = envelope(cmdb_text, cmdb_path)
     rows = data.get("results")
@@ -271,6 +307,8 @@ def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
     live: dict[str, dict[str, Any]] = {}
     for text in monitor_texts.values():
         live.update(_monitor_entries(text, MONITOR_SYSTEM_INTERFACE))
+
+    switch_ports = _hardware_switch_ports(switch_text) if switch_text is not None else {}
 
     interfaces = []
     for row in rows:
@@ -303,6 +341,10 @@ def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
         mac = None
         if state is not None and isinstance(state.get("mac"), str) and state["mac"]:
             mac = state["mac"]
+        switch = switch_ports.pop(name, None)
+        software = optional_text(row, "switch")
+        if switch is not None and software is not None and switch != software:
+            raise ParseError(f"{cmdb_path}: interface {name} is in two different switches")
         vlan_id = row.get("vlanid") if row.get("type") == "vlan" else None
         mtu = row.get("mtu")
 
@@ -323,6 +365,7 @@ def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
                 vlan_id=vlan_id if isinstance(vlan_id, int) and 1 <= vlan_id <= 4094 else None,
                 parent=optional_text(row, "interface") if row.get("type") == "vlan" else None,
                 configured_speed=configured,
+                switch=switch or software,
             )
         )
     if live:
@@ -330,6 +373,12 @@ def parse_interfaces(cmdb_text: str, monitor_texts: Mapping[str, str]) -> list[F
             "%s: %d interface(s) in the monitor but not in the configuration; ignored",
             MONITOR_SYSTEM_INTERFACE,
             len(live),
+        )
+    if switch_ports:
+        log.warning(
+            "%s: %d switch port(s) not in the interface configuration; ignored",
+            CMDB_SYSTEM_VIRTUAL_SWITCH,
+            len(switch_ports),
         )
     return interfaces
 

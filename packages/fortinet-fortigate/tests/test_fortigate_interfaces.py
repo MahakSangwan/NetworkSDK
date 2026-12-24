@@ -11,6 +11,7 @@ from netsdk.core.testing import FakeHTTP
 from netsdk.fortinet.fortigate import FortiGate, FortiGateInterface, FortiGateRESTTransport
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
+    CMDB_SYSTEM_VIRTUAL_SWITCH,
     LOGIN_V2,
     LOGOUT,
     MONITOR_SYSTEM_INTERFACE,
@@ -30,6 +31,8 @@ CMDB = (FIXTURES / "cmdb_system_interface_7.6.8.json").read_text()
 ROOT = (FIXTURES / "monitor_system_interface_root_7.6.8.json").read_text()
 CUST = (FIXTURES / "monitor_system_interface_cust-a_7.6.8.json").read_text()
 MONITORS = {"root": ROOT, "CUST-A": CUST}
+#: Key layout from live 7.6 HA pair (2026-12-24): `lan` with port2 and port3.
+SWITCHES = (FIXTURES / "cmdb_system_virtual_switch_7.6.json").read_text()
 
 
 def by_name(interfaces: list[FortiGateInterface]) -> dict[str, FortiGateInterface]:
@@ -225,6 +228,7 @@ def make_device(
             ("POST", LOGOUT): httpx.Response(200),
             ("GET", CMDB_SYSTEM_INTERFACE): httpx.Response(200, text=cmdb),
             ("GET", MONITOR_SYSTEM_INTERFACE): monitor,
+            ("GET", CMDB_SYSTEM_VIRTUAL_SWITCH): httpx.Response(200, text=SWITCHES),
         }
     )
 
@@ -266,3 +270,87 @@ def test_get_interfaces_raw_is_masked(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert raw[CMDB_SYSTEM_INTERFACE] == mask_secrets(CMDB)
     assert "c2VjcmV0" not in raw[CMDB_SYSTEM_INTERFACE]
     assert raw[monitor_interface_key("root")] == ROOT
+
+
+# -- switch members (D63) -------------------------------------------------------------
+
+
+def cmdb_with_switches() -> str:
+    """The fixture plus hardware switch `lan` and software switch `soft`,
+    which has the VLAN `cust-a-v100` as its member."""
+    data = json.loads(cmdb_with("cust-a-v100", switch="soft"))
+    base = next(r for r in data["results"] if r["name"] == "port2")
+    data["results"] += [
+        {**base, "name": "lan", "type": "hard-switch"},
+        {**base, "name": "soft", "type": "switch", "vdom": "CUST-A"},
+    ]
+    return json.dumps(data)
+
+
+def switches_with(ports: Any, **extra: Any) -> str:
+    data = json.loads(SWITCHES)
+    data["results"][0].update(port=ports, **extra)
+    return json.dumps(data)
+
+
+def test_members_name_their_hardware_or_software_switch() -> None:
+    interfaces = by_name(parse_interfaces(cmdb_with_switches(), MONITORS, SWITCHES))
+    assert {n: i.switch for n, i in interfaces.items() if i.switch} == {
+        "port2": "lan",
+        "port3": "lan",
+        "cust-a-v100": "soft",
+    }
+    assert interfaces["lan"].type == "hard-switch"
+
+
+def test_unlisted_switch_port_is_counted_not_named(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        parse_interfaces(CMDB, MONITORS, switches_with([{"name": "ghost-port"}]))
+    assert "1 switch port(s) not in the interface configuration" in caplog.text
+    assert "ghost-port" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("cmdb", "switches", "match"),
+    [
+        (CMDB, switches_with({}), "'port' is not a list"),
+        (CMDB, switches_with(["port2"]), "a port is not an object"),
+        (CMDB, switches_with([{"alias": "x"}]), "'name' missing or empty"),
+        (CMDB, json.dumps({**json.loads(SWITCHES), "results": {}}), "'results' is not a list"),
+        (cmdb_with("port2", switch="soft"), SWITCHES, "is in two different switches"),
+        (
+            CMDB,
+            json.dumps(
+                {
+                    **json.loads(SWITCHES),
+                    "results": [
+                        {"name": "lan", "port": [{"name": "port2"}]},
+                        {"name": "lan2", "port": [{"name": "port2"}]},
+                    ],
+                }
+            ),
+            "in more than one switch",
+        ),
+    ],
+)
+def test_bad_switches(cmdb: str, switches: str, match: str) -> None:
+    with pytest.raises(ParseError, match=match):
+        parse_interfaces(cmdb, MONITORS, switches)
+
+
+def test_switches_are_read_only_when_there_is_a_hardware_switch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Without one: test_get_interfaces_requests. One read, no vdom.
+    dev, http = make_device(monkeypatch, tmp_path, cmdb_with_switches())
+    with dev:
+        interfaces = by_name(dev.get_interfaces())
+    assert interfaces["port3"].switch == "lan"
+    assert http.sent == [
+        ("POST", LOGIN_V2),
+        ("GET", CMDB_SYSTEM_INTERFACE),
+        ("GET", CMDB_SYSTEM_VIRTUAL_SWITCH),
+        ("GET", f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom=CUST-A"),
+        ("GET", f"{MONITOR_SYSTEM_INTERFACE}?include_vlan=true&vdom=root"),
+        ("POST", LOGOUT),
+    ]

@@ -72,6 +72,10 @@ class FortiGateInterface(Interface):
     parent: str | None = None
     #: Speed setting as configured: "auto", "10000full", ...
     configured_speed: str | None = None
+    #: Hardware or software switch this interface is a member of, by the
+    #: switch interface's name (type "hard-switch" or "switch"); None when it
+    #: is in neither.
+    switch: str | None = None
 
 
 class FortiGateIPAddress(IPAddress):

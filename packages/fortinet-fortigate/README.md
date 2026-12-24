@@ -23,7 +23,7 @@ with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
 |---|---|---|
 | `get_facts()` | `GET /api/v2/monitor/system/status` | Hostname, model (`FortiGate-100F`, `FortiGate-VM64-AZURE`), serial, version (`v7.6.8`), build, `virtual` (FortiGate-VM or hardware). The unit the session reaches (in a cluster, see `get_ha_members()`). No uptime. |
 | `get_ha_members()` | `GET /api/v2/monitor/system/ha-peer` | Every HA cluster unit, this one included: serial, hostname, priority, virtual cluster, `primary`, `local`. Empty when standalone. |
-| `get_interfaces()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` per VDOM | Every configured interface: admin state, description, MTU, VDOM, type, alias, role, VLAN ID and parent; link state, MAC, speed and duplex from the monitor. Tunnels have no link state (`oper_up` None). `get_interfaces_raw()` masks password, secret and PSK values with `*`. |
+| `get_interfaces()` | `GET /api/v2/cmdb/system/interface`, `GET /api/v2/cmdb/system/virtual-switch` when there is a hardware switch, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` per VDOM | Every configured interface: admin state, description, MTU, VDOM, type, alias, role, VLAN ID and parent, and the hardware or software switch it is a member of (`switch`); link state, MAC, speed and duplex from the monitor. Tunnels have no link state (`oper_up` None). `get_interfaces_raw()` masks password, secret and PSK values with `*`. |
 | `get_ip_addresses()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` for VDOMs with DHCP/PPPoE interfaces | IPv4, one record per address (primary, then secondaries) with VDOM, VRF (None for VRF 0) and addressing mode. Static: as configured; DHCP/PPPoE: the current address. `0.0.0.0` gives none. An interface's HA management address (`management-ip`) is a separate, non-secondary record with `ha_management=True`: it is the connected unit's own, while the interface's normal address is shared by the HA units. |
 | `get_aggregates()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` for VDOMs with aggregates | Aggregate and redundant interfaces on the core `LAG` model: members with their link state (`bundled` is None: FortiOS doesn't say), LACP mode and protocol, min-links. `oper_up` is derived: at least `min_links` members up. |
 | `get_vdoms()` | `GET /api/v2/cmdb/system/vdom` | Every VDOM: name, short name, type (traffic/admin), virtual cluster. |
@@ -45,7 +45,7 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `GET /api/v2/monitor/network/lldp/neighbors` | `get_neighbors()`, `api_get(..., vdom=...)` |
 | `GET /api/v2/cmdb/system/vdom` | `get_vdoms()`, `get_neighbors()`, `api_get()` |
 | `GET /api/v2/cmdb/system/interface` | `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `api_get()` (secrets not masked) |
-| `GET /api/v2/cmdb/system/virtual-switch` | `api_get()` |
+| `GET /api/v2/cmdb/system/virtual-switch` | `get_interfaces()`, `api_get()` |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |
 
 Every path takes `vdom`; `include_vlan` is allowed on

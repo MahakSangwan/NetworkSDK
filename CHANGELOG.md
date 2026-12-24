@@ -15,6 +15,11 @@ version.
   skip records with `ha_management=True`. The management address is the
   unit's own, so connect to each HA unit to get each one; the normal address
   is shared by the units.
+- **fortinet-fortigate, `get_interfaces()`:** new field `switch`: the name of
+  the hardware or software switch an interface is a member of, `None` if it
+  is in neither. The switch itself is also in the list, with type
+  `hard-switch` or `switch`. On firewalls with a hardware switch the getter
+  sends one more request, `GET /api/v2/cmdb/system/virtual-switch`.
 
 ## 0.2.0 (2026-12-24)
 

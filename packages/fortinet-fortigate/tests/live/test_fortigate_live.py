@@ -18,6 +18,7 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/monitor/system/ha-peer
     test_get_interfaces:
       GET  /api/v2/cmdb/system/interface
+      GET  /api/v2/cmdb/system/virtual-switch   (with a hardware switch only)
       GET  /api/v2/monitor/system/interface?include_vlan=true&vdom=<each VDOM
            that has interfaces>
     test_get_ip_addresses:
@@ -47,13 +48,6 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/interface
       GET  /api/v2/cmdb/system/settings?vdom=<each VDOM with interfaces>
       GET  /api/v2/monitor/network/lldp/neighbors?vdom=<same>, twice, 10 s apart
-    test_gaps_probe (HA management IPs and switch members, for 0.2.1):
-      GET  /api/v2/monitor/system/ha-peer
-      GET  /api/v2/cmdb/system/interface
-    test_virtual_switch_probe (hardware switch members, for 0.2.1):
-      GET  /api/v2/cmdb/system/interface
-      GET  /api/v2/cmdb/system/virtual-switch
-      GET  /api/v2/cmdb/system/virtual-switch?vdom=<each VDOM with interfaces>
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -100,6 +94,7 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_VDOM,
     CMDB_SYSTEM_VIRTUAL_SWITCH,
     MONITOR_NETWORK_LLDP_NEIGHBORS,
+    MONITOR_SYSTEM_INTERFACE,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -336,6 +331,7 @@ def test_get_interfaces(shared: FortiGate) -> None:
         _require(i.speed == expected, f"forced {i.configured_speed} reports {i.speed} kbit/s")
 
     raw = shared.get_interfaces_raw()
+    reads = sum(key.startswith(MONITOR_SYSTEM_INTERFACE) for key in raw)
     cmdb_rows = _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
     secrets = Counter(
         "masked" if v and set(v) == {"*"} else "empty" if v == "" else "OTHER"
@@ -343,9 +339,23 @@ def test_get_interfaces(shared: FortiGate) -> None:
         for k, v in row.items()
         if isinstance(v, str) and any(w in k.lower() for w in ("password", "secret", "psk"))
     )
-    print(f"  raw secret fields: {dict(sorted(secrets.items()))}; monitor reads: {len(raw) - 1}")
+    print(f"  raw secret fields: {dict(sorted(secrets.items()))}; monitor reads: {reads}")
     _require("OTHER" not in secrets, f"{secrets['OTHER']} secret field(s) not masked")
-    _require(len(raw) - 1 == len(vdoms), f"{len(raw) - 1} monitor reads for {len(vdoms)} VDOMs")
+    _require(reads == len(vdoms), f"{reads} monitor reads for {len(vdoms)} VDOMs")
+
+    # Switch members, against both raw sources.
+    kinds = {i.name: i.type for i in interfaces}
+    members = [i for i in interfaces if i.switch is not None]
+    pairs = Counter(f"{i.type} in {kinds.get(str(i.switch), 'unlisted')}" for i in members)
+    print(f"  switch members (type in switch type): {dict(sorted(pairs.items()))}")
+    software = sum(bool(row.get("switch")) for row in cmdb_rows)
+    hardware = 0
+    if CMDB_SYSTEM_VIRTUAL_SWITCH in raw:
+        switches = _envelope(raw[CMDB_SYSTEM_VIRTUAL_SWITCH])["results"]
+        hardware = sum(len(s.get("port", [])) for s in switches)
+    print(f"  members found: {len(members)}; listed: {hardware} hardware, {software} software")
+    _require(len(members) == hardware + software, "some switch members are missing")
+    _require("unlisted" not in str(pairs), "a switch is not a configured interface")
 
 
 @needs_device
@@ -608,91 +618,3 @@ def _address_kind(value: Any) -> str:
     except ValueError:
         pass
     return "other" if value else "empty string"
-
-
-@needs_device
-def test_gaps_probe(shared: FortiGate) -> None:
-    # Reports, never fails: counts, config words and field formats only.
-    members = shared.get_ha_members()
-    role = "standalone"
-    if members:
-        role = "primary" if any(m.local and m.primary for m in members) else "secondary"
-    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
-    print(f"\ngaps probe: {len(rows)} interfaces, HA: {role}")
-
-    kinds = Counter(_address_kind(r.get("management-ip")) for r in rows)
-    print(f"  management-ip: {dict(sorted(kinds.items()))}")
-    used = [r for r in rows if _address_kind(r.get("management-ip")).startswith("address")]
-    for i, row in enumerate(used):
-        own, extra = row.get("ip"), str(row["management-ip"])
-        relation = "interface has no own address"
-        if _address_kind(own) == "address and netmask":
-            own_net = IPv4Interface("/".join(str(own).split())).network
-            inside = IPv4Interface("/".join(extra.split())).ip in own_net
-            relation = "inside" if inside else "outside"
-            relation += " the interface's own subnet"
-        print(
-            f"    #{i + 1}: type={row.get('type')} mode={row.get('mode')} "
-            f"dedicated-to={row.get('dedicated-to')} secondary-IP={row.get('secondary-IP')}: "
-            f"{relation}"
-        )
-    dedicated = Counter(str(r.get("dedicated-to")) for r in rows)
-    print(f"  dedicated-to: {dict(sorted(dedicated.items()))}")
-
-    # Hardware and software switches, and whether their record lists members.
-    print(f"  types: {dict(sorted(Counter(str(r.get('type')) for r in rows).items()))}")
-    for kind in ("hard-switch", "switch", "vap-switch"):
-        found = [r for r in rows if r.get("type") == kind]
-        shapes = Counter(_shape(r.get("member")) for r in found)
-        print(f"  {kind}: {len(found)}, 'member' field: {dict(sorted(shapes.items()))}")
-    # `switch` ("Contained in switch") would name a port's switch right here.
-    by_name = {r.get("name"): r for r in rows}
-    held = [r for r in rows if r.get("switch")]
-    print(f"  'switch' field: on {sum('switch' in r for r in rows)} interfaces, set on {len(held)}")
-    print(f"    value formats: {dict(sorted(Counter(_shape(r['switch']) for r in held).items()))}")
-    pairs = Counter(
-        f"{r.get('type')} in {by_name[r['switch']].get('type')}"
-        if isinstance(r["switch"], str) and r["switch"] in by_name
-        else f"{r.get('type')} in an unlisted switch"
-        for r in held
-    )
-    print(f"    member type in switch type: {dict(sorted(pairs.items()))}")
-
-
-def _ports(switch: dict[str, Any]) -> list[dict[str, Any]]:
-    ports = switch.get("port")
-    return [p for p in ports if isinstance(p, dict)] if isinstance(ports, list) else []
-
-
-@needs_device
-def test_virtual_switch_probe(shared: FortiGate) -> None:
-    # Reports, never fails: counts, field names, JSON types, interface types.
-    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
-    kinds = {r.get("name"): r.get("type") for r in rows}
-    vdoms = sorted({r["vdom"] for r in rows if isinstance(r.get("vdom"), str)})
-    hard = sum(kind == "hard-switch" for kind in kinds.values())
-    print(f"\nvirtual-switch probe: {len(rows)} interfaces, {hard} of type hard-switch")
-    seen: dict[str, dict[str, Any]] = {}
-    for i, vdom in enumerate([None, *vdoms]):
-        label = "no vdom" if vdom is None else f"VDOM #{i}"
-        try:
-            data = _envelope(shared.api_get(CMDB_SYSTEM_VIRTUAL_SWITCH, vdom=vdom))
-        except NetSDKError as exc:
-            print(f"  {label}: {type(exc).__name__}: {exc.message}")
-            continue
-        results = data.get("results")
-        found = [s for s in (results if isinstance(results, list) else []) if isinstance(s, dict)]
-        new = sum(str(s.get("name")) not in seen for s in found)
-        print(f"  {label}: results: {_results_shape(data)}, not seen before: {new}")
-        for switch in found:
-            seen.setdefault(str(switch.get("name")), switch)
-    for i, (name, switch) in enumerate(sorted(seen.items())):
-        print(f"  switch #{i + 1}: interface type of the same name: {kinds.get(name)}")
-        for key in sorted(switch):
-            print(f"    {key}: {_shape(switch[key])}")
-        ports = _ports(switch)
-        print(f"    port item keys: {', '.join(sorted({k for p in ports for k in p}))}")
-        types = Counter(str(kinds.get(p.get("name"), "not listed")) for p in ports)
-        print(f"    port interface types: {dict(sorted(types.items()))}")
-    named = Counter(str(p.get("name")) for s in seen.values() for p in _ports(s))
-    print(f"  ports in more than one switch: {sum(n > 1 for n in named.values())}")
