@@ -48,8 +48,8 @@ the fake connection. Never call netmiko helpers that write on their own
 
 The FortiGate account can write. Every request goes through
 `RESTTransport._request()` and its allowlist (`endpoints.py`): GET to listed
-paths with `vdom` only, plus login/logout. Adding a path means naming it to
-Mahak first. Never test failed logins live (strict lockout).
+paths with each path's listed parameters only, plus login/logout. Adding a path
+or parameter means naming it to Mahak first. Never test failed logins live (strict lockout).
 
 ## Commands
 

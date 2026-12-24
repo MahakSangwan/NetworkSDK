@@ -40,13 +40,14 @@ parameter raises `RequestNotAllowedError` before anything leaves the process.
 | `POST /logout` | On close; the only request carrying the CSRF token. |
 | `GET /api/v2/monitor/system/status` | `get_facts()`, `api_get()` |
 | `GET /api/v2/monitor/system/ha-peer` | `get_ha_members()`, `api_get()` |
-| `GET /api/v2/monitor/system/interface` | `get_interfaces()`, `api_get(..., vdom=..., params={"include_vlan": "true"})` |
+| `GET /api/v2/monitor/system/interface` | `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `api_get(..., vdom=..., params={"include_vlan": "true"})` |
 | `GET /api/v2/monitor/network/lldp/neighbors` | `get_neighbors()`, `api_get(..., vdom=...)` |
-| `GET /api/v2/cmdb/system/vdom` | `get_vdoms()`, `api_get()` |
-| `GET /api/v2/cmdb/system/interface` | `get_interfaces()`, `api_get()` |
+| `GET /api/v2/cmdb/system/vdom` | `get_vdoms()`, `get_neighbors()`, `api_get()` |
+| `GET /api/v2/cmdb/system/interface` | `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `api_get()` (secrets not masked) |
 | `GET /api/v2/cmdb/system/settings` | `api_get(..., vdom=...)` |
 
-Every path takes `vdom`; `include_vlan` is allowed on `monitor/system/interface` only. A rejected password is never retried and
+Every path takes `vdom`; `include_vlan` is allowed on
+`monitor/system/interface` only. A rejected password is never retried and
 never falls back to the legacy login: every failure counts towards the
 FortiGate's admin lockout.
 
