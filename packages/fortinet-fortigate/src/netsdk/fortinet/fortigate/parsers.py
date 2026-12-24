@@ -585,6 +585,16 @@ _LLDP_KEYS = frozenset(
 )
 
 
+def is_unavailable(body: str | None) -> bool:
+    """Whether an error body is FortiOS's own HTTP 503 answer, rather than
+    a 503 from something else (no FortiOS envelope)."""
+    try:
+        data = json.loads(body or "")
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("http_status") == 503
+
+
 def lldp_neighbors_key(vdom: str) -> str:
     """Raw-output key of one VDOM's neighbor read, as the request is sent."""
     return f"{MONITOR_NETWORK_LLDP_NEIGHBORS}?vdom={vdom}"

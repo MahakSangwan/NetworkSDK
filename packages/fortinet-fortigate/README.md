@@ -26,7 +26,7 @@ with FortiGate("192.0.2.1", creds, verify="/path/to/ca.pem") as fgt:
 | `get_ip_addresses()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` for VDOMs with DHCP/PPPoE interfaces | IPv4, one record per address (primary, then secondaries) with VDOM, VRF (None for VRF 0) and addressing mode. Static: as configured; DHCP/PPPoE: the current address. `0.0.0.0` gives none. |
 | `get_aggregates()` | `GET /api/v2/cmdb/system/interface`, then `GET /api/v2/monitor/system/interface?include_vlan=true&vdom=X` for VDOMs with aggregates | Aggregate and redundant interfaces on the core `LAG` model: members with their link state (`bundled` is None: FortiOS doesn't say), LACP mode and protocol, min-links. `oper_up` is derived: at least `min_links` members up. |
 | `get_vdoms()` | `GET /api/v2/cmdb/system/vdom` | Every VDOM: name, short name, type (traffic/admin), virtual cluster. |
-| `get_neighbors()` | `GET /api/v2/cmdb/system/vdom`, then `GET /api/v2/monitor/network/lldp/neighbors?vdom=X` per VDOM | LLDP neighbors on the core `Neighbor` model, remote values as advertised, with the VDOM. |
+| `get_neighbors()` | `GET /api/v2/cmdb/system/vdom`, then `GET /api/v2/monitor/network/lldp/neighbors?vdom=X` per VDOM | LLDP neighbors on the core `Neighbor` model, remote values as advertised, with the VDOM. `NotSupportedError` when FortiOS answers HTTP 503 (seen on some VMs): treat it as unknown, not as no neighbors. |
 
 ## What it sends
 

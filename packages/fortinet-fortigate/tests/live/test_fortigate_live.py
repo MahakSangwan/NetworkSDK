@@ -82,7 +82,7 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from netsdk.core import CommandError, Credentials, NetSDKError
+from netsdk.core import CommandError, Credentials, NetSDKError, NotSupportedError
 from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate import AuthMode, FortiGate
 from netsdk.fortinet.fortigate.endpoints import (
@@ -482,7 +482,11 @@ def test_vrrp_probe(shared: FortiGate) -> None:
 @needs_device
 def test_get_neighbors(shared: FortiGate) -> None:
     # Counts only: no names, ports, chassis IDs, addresses or VDOM names.
-    neighbors = shared.get_neighbors()
+    try:
+        neighbors = shared.get_neighbors()
+    except NotSupportedError as exc:
+        print(f"\nLLDP neighbors: NotSupportedError: {exc.message}")
+        pytest.skip("this FortiGate doesn't serve LLDP data (HTTP 503)")
     vdoms = [v.name for v in shared.get_vdoms()] if neighbors else []
     per_vdom = Counter(n.vdom for n in neighbors)
     print(f"\nLLDP neighbors: {len(neighbors)}")

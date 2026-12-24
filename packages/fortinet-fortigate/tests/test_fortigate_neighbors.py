@@ -7,7 +7,14 @@ from typing import Any
 import httpx
 import pytest
 
-from netsdk.core import Credentials, ParseError, SupportsNeighbors
+from netsdk.core import (
+    CommandError,
+    Credentials,
+    NetSDKError,
+    NotSupportedError,
+    ParseError,
+    SupportsNeighbors,
+)
 from netsdk.core.testing import FakeHTTP
 from netsdk.fortinet.fortigate import FortiGate, FortiGateNeighbor, FortiGateRESTTransport
 from netsdk.fortinet.fortigate.endpoints import (
@@ -141,3 +148,65 @@ def test_get_neighbors_reads_every_vdom(monkeypatch: pytest.MonkeyPatch, tmp_pat
         * 2,
         ("POST", LOGOUT),
     ]
+
+
+#: Key layout of the live 503 (7.6.9 VM pair, 2026-12-24); values made up.
+UNAVAILABLE = {
+    "http_method": "GET",
+    "vdom": "CUST-A",
+    "path": "network",
+    "name": "lldp",
+    "action": "neighbors",
+    "status": "error",
+    "http_status": 503,
+    "serial": "FGVMAZ0000000000",
+    "version": "v7.6.9",
+    "build": 3752,
+}
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (httpx.Response(503, json=UNAVAILABLE), NotSupportedError),
+        (httpx.Response(503, text="<html>busy</html>"), CommandError),
+        (httpx.Response(500, json={**UNAVAILABLE, "http_status": 500}), CommandError),
+    ],
+)
+def test_only_the_fortios_503_means_not_available(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    response: httpx.Response,
+    error: type[NetSDKError],
+) -> None:
+    http = FakeHTTP(
+        {
+            ("POST", LOGIN_V2): httpx.Response(
+                200,
+                json={"status_message": "LOGIN_SUCCESS"},
+                headers=[("Set-Cookie", "session_key_443_1a2b3c4d=s; path=/")],
+            ),
+            ("POST", LOGOUT): httpx.Response(200),
+            ("GET", CMDB_SYSTEM_VDOM): httpx.Response(200, text=VDOMS),
+            ("GET", MONITOR_NETWORK_LLDP_NEIGHBORS): response,
+        }
+    )
+
+    class FakeNetTransport(FortiGateRESTTransport):
+        def __init__(self, *args: Any, **kw: Any) -> None:
+            super().__init__(*args, http_transport=http.transport, **kw)
+
+    monkeypatch.setattr(FortiGate, "transport_class", FakeNetTransport)
+    dev = FortiGate(
+        "fw1.example", Credentials(username="u", password="p"), session_log_dir=tmp_path
+    )
+    with dev:
+        with pytest.raises(error) as excinfo:
+            dev.get_neighbors()
+        assert type(excinfo.value) is error
+        assert dev.get_vdoms()  # the session is still usable
+    assert excinfo.value.host == "fw1.example"
+    assert "FGVMAZ" not in str(excinfo.value)
+    # One neighbor read: no retry, and no reads of the remaining VDOMs.
+    assert [p for _, p in http.sent].count(f"{MONITOR_NETWORK_LLDP_NEIGHBORS}?vdom=CUST-A") == 1
+    assert len(http.sent) == 5

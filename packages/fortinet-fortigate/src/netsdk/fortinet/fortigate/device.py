@@ -7,7 +7,14 @@ from os import PathLike
 from pathlib import Path
 from typing import ClassVar
 
-from netsdk.core import Credentials, Device, DeviceConnectionError, NetSDKError
+from netsdk.core import (
+    CommandError,
+    Credentials,
+    Device,
+    DeviceConnectionError,
+    NetSDKError,
+    NotSupportedError,
+)
 from netsdk.core.device import DEFAULT_SESSION_LOG_DIR
 from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate.endpoints import (
@@ -32,6 +39,7 @@ from netsdk.fortinet.fortigate.parsers import (
     check_masked,
     dynamic_vdoms,
     envelope,
+    is_unavailable,
     lldp_neighbors_key,
     mask_secrets,
     monitor_interface_key,
@@ -246,7 +254,11 @@ class FortiGate(Device):
 
     def get_neighbors(self) -> list[FortiGateNeighbor]:
         """LLDP neighbors of every VDOM, one record per neighbor per local
-        port, remote values as advertised (D35)."""
+        port, remote values as advertised (D35).
+
+        `NotSupportedError` when FortiOS answers that it can't serve LLDP
+        data (HTTP 503, seen on some VMs): unknown, not "no neighbors".
+        """
         raw = self.get_neighbors_raw()
         prefix = f"{MONITOR_NETWORK_LLDP_NEIGHBORS}?vdom="
         texts = {k.removeprefix(prefix): v for k, v in raw.items() if k.startswith(prefix)}
@@ -260,7 +272,17 @@ class FortiGate(Device):
             vdoms = [v.name for v in parse_vdoms(vdoms_text)]
         raw = {CMDB_SYSTEM_VDOM: vdoms_text}
         for vdom in vdoms:
-            raw[lldp_neighbors_key(vdom)] = self.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom)
+            try:
+                text = self.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom)
+            except CommandError as exc:
+                if not is_unavailable(exc.output):
+                    raise
+                raise NotSupportedError(
+                    "LLDP neighbor data is not available on this FortiGate "
+                    f"(GET {MONITOR_NETWORK_LLDP_NEIGHBORS}: HTTP 503)",
+                    host=self.host,
+                ) from exc
+            raw[lldp_neighbors_key(vdom)] = text
         return raw
 
     def _cmdb_interfaces(self) -> str:
