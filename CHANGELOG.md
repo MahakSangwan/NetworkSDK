@@ -4,22 +4,71 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
-## Unreleased
+## 0.2.0 (2026-12-24)
 
-### Changed
-
-- **core, `Interface.oper_up`** is now `bool | None`: None when the device
-  reports no link state for that interface (FortiGate tunnels).
-  `IOSInterface` and `NXOSInterface` still declare it `bool`. Code that tests `iface.oper_up is False`
-  should decide what None means for it.
-- **core, `LAGMember.bundled`** is now `bool | None`: None when the device
-  doesn't report whether a member is bundled (FortiGate).
-  `NXOSPortChannelMember` still declares it `bool`.
+Adds Fortinet FortiGate. Two shared core fields can now be `None`; the Cisco
+getters are unchanged.
 
 ### Added
 
-- **fortinet-fortigate** (new package, REST API, D55): `get_facts()`,
-  `get_ha_members()`, `get_interfaces()`, `get_ip_addresses()`, `get_aggregates()`, `get_vdoms()`, `get_neighbors()`.
+- **fortinet-fortigate** (new package): FortiGate firewalls over the FortiOS
+  REST API, with a username and password. Live-verified on FortiOS 7.6.8 and
+  7.6.9, on hardware and Azure VMs. Not tested on FortiOS 7.4.
+  - `get_facts()`: hostname, model, serial, version, build, and `virtual`
+    (VM or hardware).
+  - `get_ha_members()`: every unit of the HA cluster, marking the primary and
+    the unit you are connected to. Empty on a standalone firewall.
+  - `get_vdoms()`: every VDOM.
+  - `get_interfaces()`: every configured interface, with its VDOM.
+  - `get_ip_addresses()`: IPv4 only, with VDOM and VRF as separate fields.
+  - `get_aggregates()`: aggregate and redundant interfaces and their members.
+  - `get_neighbors()`: LLDP neighbors.
+- **core, `RequestNotAllowedError`:** raised when a REST request is not on the
+  package's fixed list of allowed requests. Nothing is sent.
+
+### Changed
+
+- **core, `Interface.oper_up`** can now be `None`: the device reports no link
+  state for that interface. On FortiGate this covers tunnels, aggregates and
+  some physical ports. Always `True` or `False` on IOS and NX-OS.
+- **core, `LAGMember.bundled`** can now be `None`: the device doesn't say
+  whether the member is bundled. Always `None` on FortiGate (use `link_up`
+  there), always `True` or `False` on NX-OS.
+
+### FortiGate: before you use it
+
+- **Read-only by design.** Besides login and logout, the package can only send
+  the GET requests listed in its README, even if the account can write.
+- **Certificates are verified by default.** For self-signed ones, pass
+  `verify="/path/to/ca.pem"`, or `verify=False` to skip the check.
+- **Login banners are accepted automatically.** Pass
+  `accept_disclaimers=False` if that is not acceptable.
+- **A rejected login is never retried**, because failures count towards the
+  admin lockout. Don't loop over it in your own code either.
+- **`get_neighbors()` raises `NotSupportedError`** on firewalls that can't
+  serve LLDP data (seen on some VMs). Treat that as unknown, not as "no
+  neighbors".
+- **An aggregate's `oper_up` is worked out**, not reported: up when at least
+  `min_links` members have link.
+- **Keep session logs private.** They hold the full responses. The login
+  password, cookies and CSRF token are masked, but interface secrets are not.
+
+### Upgrading
+
+Move **every** netsdk package to `v0.2.0` together. The 0.2.0 packages need
+`netsdk-core` 0.2, and the 0.1.x packages refuse it.
+
+- uv: change the tag to `v0.2.0` on each netsdk line under
+  `[tool.uv.sources]`, then run `uv lock --upgrade-package <name>` for
+  `netsdk-core` and each netsdk package you use, and `uv sync`.
+- pip: use `TAG=v0.2.0` and run the same install command with `--upgrade`,
+  keeping the `netsdk-core` line. For FortiGate, add its line and the `rest`
+  extra, as in the README.
+
+If you only use the Cisco packages, no code changes are needed. If your code
+handles several vendors through the core models, check how it treats `None`:
+`if iface.oper_up:` counts an unknown state as down, so test
+`iface.oper_up is None` first where that matters. The same goes for `bundled`.
 
 ## 0.1.4 (2026-12-15)
 

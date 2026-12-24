@@ -1,7 +1,8 @@
 # netsdk-fortinet-fortigate
 
 netsdk SDK for Fortinet FortiGate firewalls, over the FortiOS REST API with a
-username/password session login (D55). In development.
+username/password session login (D55). Live-verified on
+FortiOS 7.6.8 and 7.6.9, hardware and Azure VMs; not tested on 7.4.
 
 Install from a release tag together with `netsdk-core`: see the
 [root README](../../README.md#install).
@@ -52,8 +53,7 @@ never falls back to the legacy login: every failure counts towards the
 FortiGate's admin lockout.
 
 An admin access disclaimer (pre- or post-login banner) is accepted in the
-same single login request (`accept_disclaimers=True`, the default; live on
-7.4.13, harmless on 7.6). With `accept_disclaimers=False` such a FortiGate
+same single login request (`accept_disclaimers=True`, the default). With `accept_disclaimers=False` such a FortiGate
 refuses the login with `LOGIN_ACCEPT_PRE_LOGIN_DISCLAIMER` /
 `LOGIN_ACCEPT_POST_LOGIN_DISCLAIMER`. Other refusals (`LOGIN_FAILED`,
 `LOGIN_LOCKED_OUT`, two-factor, password change) are `AuthenticationError`s

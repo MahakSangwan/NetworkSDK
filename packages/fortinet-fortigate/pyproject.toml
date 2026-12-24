@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-fortinet-fortigate"
-version = "0.1.4"
+version = "0.2.0"
 description = "netsdk SDK for Fortinet FortiGate firewalls (FortiOS REST API)"
 readme = "README.md"
 authors = [
@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     # REST API over httpx only (D55): no netmiko, no Genie.
-    "netsdk-core[rest]>=0.1.4,<0.2",  # RESTTransport (D55)
+    "netsdk-core[rest]>=0.2.0,<0.3",  # RESTTransport (D55)
 ]
 
 [build-system]

@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-core"
-version = "0.1.4"
+version = "0.2.0"
 description = "Core building blocks shared by netsdk device packages"
 readme = "README.md"
 authors = [
