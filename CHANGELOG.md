@@ -12,7 +12,8 @@ version.
   HA management address (`management-ip`), marked with the new field
   `ha_management=True`. It is not a secondary address, so such an interface
   now has two records with `secondary=False`: to get the normal address,
-  skip records with `ha_management=True`.
+  skip records with `ha_management=True`. Don't take it for one unit's own
+  address: both units of a live HA pair reported the same one.
 
 ## 0.2.0 (2026-12-24)
 

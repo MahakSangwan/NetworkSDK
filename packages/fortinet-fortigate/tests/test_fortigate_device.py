@@ -19,6 +19,7 @@ from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
+    CMDB_SYSTEM_VIRTUAL_SWITCH,
     LOGIN_LEGACY,
     LOGIN_V2,
     LOGOUT,
@@ -275,6 +276,7 @@ def test_api_get_reads_every_listed_path(monkeypatch: pytest.MonkeyPatch, tmp_pa
         MONITOR_SYSTEM_HA_PEER,
         MONITOR_SYSTEM_INTERFACE,
         MONITOR_NETWORK_LLDP_NEIGHBORS,
+        CMDB_SYSTEM_VIRTUAL_SWITCH,
     ):
         http.routes[("GET", path)] = httpx.Response(200, json={"results": []})
     with make_device(monkeypatch, tmp_path, http) as dev:

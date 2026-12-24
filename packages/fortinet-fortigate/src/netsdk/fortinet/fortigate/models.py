@@ -89,8 +89,9 @@ class FortiGateIPAddress(IPAddress):
     vdom: str = Field(min_length=1)
     #: Interface addressing mode as configured: "static", "dhcp", "pppoe".
     mode: str | None = None
-    #: The interface's HA in-band management address (`management-ip`), for
-    #: reaching this unit of a cluster, not its normal address.
+    #: The interface's HA in-band management address (`management-ip`), not
+    #: its normal address. Not necessarily this unit's own: both units of a
+    #: live pair reported the same one (D59).
     ha_management: bool = False
 
 

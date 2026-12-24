@@ -33,6 +33,8 @@ MONITOR_SYSTEM_HA_PEER = "/api/v2/monitor/system/ha-peer"
 MONITOR_SYSTEM_INTERFACE = "/api/v2/monitor/system/interface"
 #: Per VDOM: LLDP neighbors learned on the VDOM's ports (approved 2026-12-23).
 MONITOR_NETWORK_LLDP_NEIGHBORS = "/api/v2/monitor/network/lldp/neighbors"
+#: Hardware switches and their member ports (approved 2026-12-24).
+CMDB_SYSTEM_VIRTUAL_SWITCH = "/api/v2/cmdb/system/virtual-switch"
 #: Per VDOM: the VDOM's settings object (opmode, ...).
 CMDB_SYSTEM_SETTINGS = "/api/v2/cmdb/system/settings"
 
@@ -48,6 +50,7 @@ READ_PATHS: Mapping[str, frozenset[str]] = MappingProxyType(
         MONITOR_NETWORK_LLDP_NEIGHBORS: _VDOM,
         CMDB_SYSTEM_VDOM: _VDOM,
         CMDB_SYSTEM_INTERFACE: _VDOM,
+        CMDB_SYSTEM_VIRTUAL_SWITCH: _VDOM,
         CMDB_SYSTEM_SETTINGS: _VDOM,
     }
 )
