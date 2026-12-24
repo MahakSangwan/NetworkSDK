@@ -213,7 +213,8 @@ class FortiGate(Device):
 
     def get_ip_addresses(self) -> list[FortiGateIPAddress]:
         """IPv4 addresses, one record per address: each interface's primary,
-        then its secondaries, with VDOM and VRF. Static interfaces give their
+        then its secondaries, then its HA management address (`ha_management`),
+        with VDOM and VRF. Static interfaces give their
         configured addresses; DHCP and PPPoE ones their current lease.
         Interfaces without an address (0.0.0.0) give none; IPv6 isn't read."""
         raw = self.get_ip_addresses_raw()

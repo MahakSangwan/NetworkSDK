@@ -346,10 +346,12 @@ def test_get_interfaces(shared: FortiGate) -> None:
 def test_get_ip_addresses(shared: FortiGate) -> None:
     # Counts, prefix lengths and VRF numbers only: no addresses or names.
     records = shared.get_ip_addresses()
-    primaries = [r for r in records if not r.secondary]
+    management = [r for r in records if r.ha_management]
+    primaries = [r for r in records if not r.secondary and not r.ha_management]
     print(
         f"\nIP addresses: {len(records)} ({len(primaries)} primary, "
-        f"{len(records) - len(primaries)} secondary) on "
+        f"{sum(r.secondary for r in records)} secondary, "
+        f"{len(management)} HA management) on "
         f"{len({r.interface for r in records})} interfaces in "
         f"{len({r.vdom for r in records})} VDOM(s)"
     )
@@ -368,6 +370,12 @@ def test_get_ip_addresses(shared: FortiGate) -> None:
     for key, text in raw.items():
         if key != CMDB_SYSTEM_INTERFACE:
             monitor.update(_envelope(text)["results"])
+    configured = sum(
+        _address_kind(row.get("management-ip")) == "address and netmask"
+        for row in _envelope(raw[CMDB_SYSTEM_INTERFACE])["results"]
+    )
+    print(f"  HA management addresses reported/configured: {len(management)}/{configured}")
+    _require(len(management) == configured, f"{configured - len(management)} not reported")
     static = [r for r in primaries if r.mode == "static" and r.interface in monitor]
     same = sum(
         f"{monitor[r.interface].get('ip')}/{monitor[r.interface].get('mask')}" == str(r.address)

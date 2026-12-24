@@ -81,11 +81,17 @@ class FortiGateIPAddress(IPAddress):
     default table); VDOMs are separate, in `vdom`. Static interfaces report
     their configured addresses; DHCP and PPPoE interfaces the address they
     currently have, from the monitor.
+
+    An interface with an HA management address has a second record that is
+    not `secondary`; tell them apart by `ha_management`.
     """
 
     vdom: str = Field(min_length=1)
     #: Interface addressing mode as configured: "static", "dhcp", "pppoe".
     mode: str | None = None
+    #: The interface's HA in-band management address (`management-ip`), for
+    #: reaching this unit of a cluster, not its normal address.
+    ha_management: bool = False
 
 
 class FortiGateAggregateMember(LAGMember):

@@ -4,6 +4,16 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
+## Unreleased
+
+### Added
+
+- **fortinet-fortigate, `get_ip_addresses()`:** also returns each interface's
+  HA management address (`management-ip`), marked with the new field
+  `ha_management=True`. It is not a secondary address, so such an interface
+  now has two records with `secondary=False`: to get the normal address,
+  skip records with `ha_management=True`.
+
 ## 0.2.0 (2026-12-24)
 
 Adds Fortinet FortiGate. Two shared core fields can now be `None`; the Cisco

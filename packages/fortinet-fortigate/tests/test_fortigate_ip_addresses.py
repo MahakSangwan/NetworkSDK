@@ -104,6 +104,35 @@ def test_dynamic_ignores_the_configured_address() -> None:
     assert port2 == [addr("port2", "203.0.113.9/23", mode="dhcp")]
 
 
+def test_ha_management_address_is_a_marked_record_after_the_others() -> None:
+    # Live 2026-12-24: one per unit, on the management port, same format as `ip`.
+    text = cmdb(port1={"management-ip": "10.0.0.2 255.255.255.0"})
+    port1 = [r for r in parse_ip_addresses(text, {}) if r.interface == "port1"]
+    assert port1 == [
+        addr("port1", "10.0.0.1/24"),
+        addr("port1", "10.0.1.1/24", secondary=True),
+        addr("port1", "10.0.2.1/25", secondary=True),
+        addr("port1", "10.0.0.2/24", ha_management=True),
+    ]
+
+
+def test_ha_management_address_alone_or_without_a_lease() -> None:
+    text = cmdb(
+        port2={"management-ip": "10.0.0.3 255.255.255.0"},
+        pppoe1={"management-ip": "10.0.0.4 255.255.255.0"},
+    )
+    records = [r for r in parse_ip_addresses(text, {}) if r.ha_management]
+    assert records == [
+        addr("port2", "10.0.0.3/24", ha_management=True),
+        addr("pppoe1", "10.0.0.4/24", mode="pppoe", ha_management=True),
+    ]
+
+
+def test_unset_ha_management_address_gives_no_record() -> None:
+    text = cmdb(port1={"management-ip": "0.0.0.0 0.0.0.0"})
+    assert parse_ip_addresses(text, {}) == parse_ip_addresses(cmdb(), {})
+
+
 def test_dynamic_vdoms() -> None:
     assert dynamic_vdoms(cmdb()) == ["root"]
     assert dynamic_vdoms(cmdb(cust_a_v100={"mode": "dhcp"})) == ["CUST-A", "root"]
@@ -135,6 +164,7 @@ def test_odd_vrf_is_none(caplog: pytest.LogCaptureFixture) -> None:
             "secondary 'ip': not an address and netmask",
         ),
         (cmdb(port1={"secondaryip": {}}), {}, "'secondaryip' is not a list"),
+        (cmdb(port1={"management-ip": "10.0.0.1"}), {}, "'management-ip': not an address and"),
         (cmdb(), {"root": root_monitor(mask="255.255.255.255")}, "not an address and prefix"),
         (cmdb(), {"root": root_monitor(mask=33)}, "not an address and prefix"),
         (cmdb(), {"root": root_monitor(ip="x")}, "not an address and prefix"),

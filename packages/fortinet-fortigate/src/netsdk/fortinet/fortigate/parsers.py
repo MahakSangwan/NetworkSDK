@@ -402,8 +402,9 @@ def parse_ip_addresses(
     cmdb_text: str, monitor_texts: Mapping[str, str]
 ) -> list[FortiGateIPAddress]:
     """IPv4 addresses, one record per address: each interface's primary,
-    then its secondaries (D30). `monitor_texts` maps VDOM to the monitor
-    body for VDOMs with DHCP/PPPoE interfaces."""
+    then its secondaries (D30), then its HA management address (D59).
+    `monitor_texts` maps VDOM to the monitor body for VDOMs with DHCP/PPPoE
+    interfaces."""
     path = CMDB_SYSTEM_INTERFACE
     data = envelope(cmdb_text, path)
     rows = data.get("results")
@@ -438,9 +439,7 @@ def parse_ip_addresses(
         if primary is not None:
             records.append(FortiGateIPAddress(address=primary, secondary=False, **common))
 
-        if row.get("secondary-IP") != "enable":
-            continue
-        secondaries = row.get("secondaryip", [])
+        secondaries = row.get("secondaryip", []) if row.get("secondary-IP") == "enable" else []
         if not isinstance(secondaries, list):
             raise ParseError(f"{path}: interface {name}: 'secondaryip' is not a list")
         for item in secondaries:
@@ -449,6 +448,13 @@ def parse_ip_addresses(
             address = _cmdb_address(item.get("ip"), f"{path}: interface {name}: secondary 'ip'")
             if address is not None:
                 records.append(FortiGateIPAddress(address=address, secondary=True, **common))
+
+        management = _cmdb_address(
+            row.get("management-ip", "0.0.0.0 0.0.0.0"),
+            f"{path}: interface {name}: 'management-ip'",
+        )
+        if management is not None:
+            records.append(FortiGateIPAddress(address=management, ha_management=True, **common))
     return records
 
 
