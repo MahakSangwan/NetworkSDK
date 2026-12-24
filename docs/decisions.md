@@ -92,5 +92,6 @@ WSL2.
 ## Open
 
 - FortiGate beyond 0.2.0: VRRP dropped (no FortiGate has it, Mahak checked several; the live probe stays: the `vrrp` field is always a list, empty on all 40 interfaces of the probed box), inventory not needed (Mahak, 2026-12-23). Unverified: active-active HA, the legacy login, every getter on FortiOS 7.4 (Mahak, 2026-12-24), VMs outside Azure, the cause of the LLDP 503 (D62). Read-only account and API token pending from the security team.
+- FortiGate gaps raised by consumer teams (2026-12-24), probed first with `test_gaps_probe` (no new endpoint): (1) HA in-band management address, interface field `management-ip` (Fortinet's Ansible docs: "High Availability in-band management IP address of this interface"), not reported by `get_ip_addresses()`; (2) hardware/software switch members: maybe the interface field `switch` ("Contained in switch"), else `cmdb/system/virtual-switch` and `cmdb/system/switch-interface` (new endpoints, not approved).
 
 - Deferred to their SDKs: WLC AireOS vs 9800; Firepower FMC vs FDM.

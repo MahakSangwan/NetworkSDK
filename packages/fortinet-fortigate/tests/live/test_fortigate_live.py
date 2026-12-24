@@ -47,6 +47,9 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/interface
       GET  /api/v2/cmdb/system/settings?vdom=<each VDOM with interfaces>
       GET  /api/v2/monitor/network/lldp/neighbors?vdom=<same>, twice, 10 s apart
+    test_gaps_probe (HA management IPs and switch members, for 0.2.1):
+      GET  /api/v2/monitor/system/ha-peer
+      GET  /api/v2/cmdb/system/interface
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -76,6 +79,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Iterator
+from ipaddress import IPv4Address, IPv4Interface
 from pathlib import Path
 from typing import Any
 
@@ -561,3 +565,69 @@ def test_lldp_503_probe(shared: FortiGate) -> None:
             time.sleep(10)
         for i, vdom in enumerate(vdoms):
             print(f"  VDOM #{i + 1} read {attempt}: {_lldp_answer(shared, vdom)}")
+
+
+def _address_kind(value: Any) -> str:
+    """How an address field is written, never the address itself."""
+    if not isinstance(value, str):
+        return _shape(value)
+    parts = value.split()
+    try:
+        if len(parts) == 2:
+            zero = IPv4Interface("/".join(parts)).ip == IPv4Address("0.0.0.0")
+            return "0.0.0.0 0.0.0.0" if zero else "address and netmask"
+        if len(parts) == 1:
+            IPv4Interface(value)
+            return "address/prefix" if "/" in value else "address only"
+    except ValueError:
+        pass
+    return "other" if value else "empty string"
+
+
+@needs_device
+def test_gaps_probe(shared: FortiGate) -> None:
+    # Reports, never fails: counts, config words and field formats only.
+    members = shared.get_ha_members()
+    role = "standalone"
+    if members:
+        role = "primary" if any(m.local and m.primary for m in members) else "secondary"
+    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
+    print(f"\ngaps probe: {len(rows)} interfaces, HA: {role}")
+
+    kinds = Counter(_address_kind(r.get("management-ip")) for r in rows)
+    print(f"  management-ip: {dict(sorted(kinds.items()))}")
+    used = [r for r in rows if _address_kind(r.get("management-ip")).startswith("address")]
+    for i, row in enumerate(used):
+        own, extra = row.get("ip"), str(row["management-ip"])
+        relation = "interface has no own address"
+        if _address_kind(own) == "address and netmask":
+            own_net = IPv4Interface("/".join(str(own).split())).network
+            inside = IPv4Interface("/".join(extra.split())).ip in own_net
+            relation = "inside" if inside else "outside"
+            relation += " the interface's own subnet"
+        print(
+            f"    #{i + 1}: type={row.get('type')} mode={row.get('mode')} "
+            f"dedicated-to={row.get('dedicated-to')} secondary-IP={row.get('secondary-IP')}: "
+            f"{relation}"
+        )
+    dedicated = Counter(str(r.get("dedicated-to")) for r in rows)
+    print(f"  dedicated-to: {dict(sorted(dedicated.items()))}")
+
+    # Hardware and software switches, and whether their record lists members.
+    print(f"  types: {dict(sorted(Counter(str(r.get('type')) for r in rows).items()))}")
+    for kind in ("hard-switch", "switch", "vap-switch"):
+        found = [r for r in rows if r.get("type") == kind]
+        shapes = Counter(_shape(r.get("member")) for r in found)
+        print(f"  {kind}: {len(found)}, 'member' field: {dict(sorted(shapes.items()))}")
+    # `switch` ("Contained in switch") would name a port's switch right here.
+    by_name = {r.get("name"): r for r in rows}
+    held = [r for r in rows if r.get("switch")]
+    print(f"  'switch' field: on {sum('switch' in r for r in rows)} interfaces, set on {len(held)}")
+    print(f"    value formats: {dict(sorted(Counter(_shape(r['switch']) for r in held).items()))}")
+    pairs = Counter(
+        f"{r.get('type')} in {by_name[r['switch']].get('type')}"
+        if isinstance(r["switch"], str) and r["switch"] in by_name
+        else f"{r.get('type')} in an unlisted switch"
+        for r in held
+    )
+    print(f"    member type in switch type: {dict(sorted(pairs.items()))}")
