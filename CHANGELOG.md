@@ -6,21 +6,35 @@ version.
 
 ## Unreleased
 
+Two FortiGate additions, both asked for by teams using the SDK and
+live-verified on FortiOS 7.6 hardware. The core and Cisco packages are
+unchanged.
+
 ### Added
 
 - **fortinet-fortigate, `get_ip_addresses()`:** also returns each interface's
   HA management address (`management-ip`), marked with the new field
-  `ha_management=True`. It is not a secondary address, so such an interface
-  now has two records with `secondary=False`: to get the normal address,
-  skip records with `ha_management=True`. The management address is the
-  unit's own, so connect to each HA unit to get each one; the normal address
-  is shared by the units.
+  `ha_management=True`. This is the address of the one HA unit you are
+  connected to, so connect to each unit to get each one. The interface's
+  normal address is shared by the units.
 - **fortinet-fortigate, `get_interfaces()`:** new field `switch`: the name of
   the hardware or software switch an interface is a member of, `None` if it
   is in neither. The switch itself is also in the list, with type
-  `hard-switch` or `switch`. On firewalls with a hardware switch the getter
-  sends one more request, `GET /api/v2/cmdb/system/virtual-switch`, and
-  `get_interfaces_raw()` has its reply under that key.
+  `hard-switch` or `switch`. WiFi switches (`vap-switch`) are not covered.
+
+### Upgrading
+
+Move **every** netsdk package to the new tag together, as for 0.2.0. Check
+two things if you use FortiGate:
+
+- **An interface can now have two addresses with `secondary=False`:** its
+  normal address and its HA management address. If your code takes the
+  non-secondary address as the interface's main one, skip records with
+  `ha_management=True`.
+- **One more request:** on firewalls with a hardware switch,
+  `get_interfaces()` also sends `GET /api/v2/cmdb/system/virtual-switch`, and
+  `get_interfaces_raw()` has its reply under that key. The account must be
+  allowed to read it.
 
 ## 0.2.0 (2026-12-24)
 
