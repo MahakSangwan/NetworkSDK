@@ -41,6 +41,12 @@ agreed for these tests. All tests share one session; in order:
       GET  /api/v2/cmdb/system/vdom
       GET  /api/v2/monitor/network/lldp/neighbors?vdom=<each VDOM>
       GET  /api/v2/cmdb/system/interface   (local ports are configured ones)
+    test_lldp_503_probe (why some VMs answer 503; compare two firewalls):
+      GET  /api/v2/monitor/system/status
+      GET  /api/v2/monitor/system/ha-peer
+      GET  /api/v2/cmdb/system/interface
+      GET  /api/v2/cmdb/system/settings?vdom=<each VDOM with interfaces>
+      GET  /api/v2/monitor/network/lldp/neighbors?vdom=<same>, twice, 10 s apart
     POST /logout
 
 There is no failed-login test: admin lockout is strict. Each request is
@@ -67,6 +73,7 @@ import logging
 import os
 import re
 import sys
+import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -75,13 +82,14 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from netsdk.core import Credentials, NetSDKError
+from netsdk.core import CommandError, Credentials, NetSDKError
 from netsdk.core.transports.rest import Verify
 from netsdk.fortinet.fortigate import AuthMode, FortiGate
 from netsdk.fortinet.fortigate.endpoints import (
     CMDB_SYSTEM_INTERFACE,
     CMDB_SYSTEM_SETTINGS,
     CMDB_SYSTEM_VDOM,
+    MONITOR_NETWORK_LLDP_NEIGHBORS,
     MONITOR_SYSTEM_STATUS,
 )
 
@@ -499,3 +507,53 @@ def test_get_neighbors(shared: FortiGate) -> None:
     known = sum(n.local_interface in names for n in neighbors)
     print(f"  local ports that are configured interfaces: {known}/{len(neighbors)}")
     _require(known == len(neighbors), f"{len(neighbors) - known} local ports not configured")
+
+
+def _lldp_answer(dev: FortiGate, vdom: str) -> str:
+    """One neighbor read as text: count, or the error without any values."""
+    started = time.monotonic()
+    try:
+        data = _envelope(dev.api_get(MONITOR_NETWORK_LLDP_NEIGHBORS, vdom=vdom))
+        answer = f"OK, results: {_results_shape(data)}"
+    except CommandError as exc:
+        try:
+            body = json.loads(exc.output or "")
+        except ValueError:
+            body = None
+        detail = "body is not a JSON object"
+        if isinstance(body, dict):
+            detail = f"error={body.get('error')} keys: {', '.join(sorted(body))}"
+        answer = f"{exc.message.rsplit(': ', 1)[-1]}, {detail}"
+    except NetSDKError as exc:
+        answer = type(exc).__name__
+    return f"{answer} ({time.monotonic() - started:.2f} s)"
+
+
+@needs_device
+def test_lldp_503_probe(shared: FortiGate) -> None:
+    # Reports, never fails: config words, counts and error codes only.
+    facts = shared.get_facts()
+    members = shared.get_ha_members()
+    role = "standalone"
+    if members:
+        role = "primary" if any(m.local and m.primary for m in members) else "secondary"
+    print(
+        f"\nLLDP 503 probe: {facts.model} {facts.os_version} build {facts.build}, "
+        f"virtual={facts.virtual}, HA: {role}"
+    )
+    rows = _envelope(shared.api_get(CMDB_SYSTEM_INTERFACE))["results"]
+    for field in ("lldp-reception", "lldp-transmission", "device-identification", "role"):
+        print(f"  {field}: {dict(sorted(Counter(str(r.get(field)) for r in rows).items()))}")
+    vdoms = sorted({r["vdom"] for r in rows if isinstance(r.get("vdom"), str)})
+    for i, vdom in enumerate(vdoms):
+        settings = _envelope(shared.api_get(CMDB_SYSTEM_SETTINGS, vdom=vdom)).get("results")
+        words = settings if isinstance(settings, dict) else {}
+        print(
+            f"  VDOM #{i + 1} settings: lldp-reception={words.get('lldp-reception')} "
+            f"lldp-transmission={words.get('lldp-transmission')} opmode={words.get('opmode')}"
+        )
+    for attempt in (1, 2):
+        if attempt == 2:
+            time.sleep(10)
+        for i, vdom in enumerate(vdoms):
+            print(f"  VDOM #{i + 1} read {attempt}: {_lldp_answer(shared, vdom)}")

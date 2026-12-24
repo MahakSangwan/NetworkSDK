@@ -91,6 +91,6 @@ WSL2.
 
 ## Open
 
-- FortiGate release (0.2.0, D49): not before the package reaches the Cisco SDKs' level (Mahak, 2026-12-23). Done: facts (VM flag), HA members, interfaces, IP addresses, aggregates, VDOMs. Remaining (Mahak, 2026-12-23): LLDP neighbors (D62), live test pending. Dropped: VRRP (no FortiGate has it, Mahak checked several; the live VRRP probe stays: the `vrrp` field is always a list, empty on all 40 interfaces of the probed box) and inventory (not needed).
+- FortiGate release (0.2.0, D49): not before the package reaches the Cisco SDKs' level (Mahak, 2026-12-23). Done: facts (VM flag), HA members, interfaces, IP addresses, aggregates, VDOMs. Remaining (Mahak, 2026-12-23): LLDP neighbors (D62), live test pending. Blocked 2026-12-24: `monitor/network/lldp/neighbors` answers HTTP 503 on some FortiGate-VMs and 200 on others, hardware not affected (Mahak); cause unknown. `test_lldp_503_probe` compares LLDP settings, HA role, version and two reads 10 s apart. One VDOM's 503 currently fails the whole getter; whatever the fix, a 503 must never look like "no neighbors". Dropped: VRRP (no FortiGate has it, Mahak checked several; the live VRRP probe stays: the `vrrp` field is always a list, empty on all 40 interfaces of the probed box) and inventory (not needed).
 
 - Deferred to their SDKs: WLC AireOS vs 9800; Firepower FMC vs FDM.
