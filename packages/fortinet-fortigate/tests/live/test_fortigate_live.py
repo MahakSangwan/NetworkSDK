@@ -384,7 +384,7 @@ def test_get_ip_addresses(shared: FortiGate) -> None:
     raw = shared.get_interfaces_raw()
     monitor: dict[str, dict[str, Any]] = {}
     for key, text in raw.items():
-        if key != CMDB_SYSTEM_INTERFACE:
+        if key.startswith(MONITOR_SYSTEM_INTERFACE):
             monitor.update(_envelope(text)["results"])
     configured = sum(
         _address_kind(row.get("management-ip")) == "address and netmask"

@@ -19,7 +19,8 @@ version.
   the hardware or software switch an interface is a member of, `None` if it
   is in neither. The switch itself is also in the list, with type
   `hard-switch` or `switch`. On firewalls with a hardware switch the getter
-  sends one more request, `GET /api/v2/cmdb/system/virtual-switch`.
+  sends one more request, `GET /api/v2/cmdb/system/virtual-switch`, and
+  `get_interfaces_raw()` has its reply under that key.
 
 ## 0.2.0 (2026-12-24)
 
