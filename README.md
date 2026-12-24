@@ -38,9 +38,9 @@ In your project's `pyproject.toml`:
 dependencies = ["netsdk-cisco-ios", "netsdk-cisco-nxos", "netsdk-fortinet-fortigate"]
 
 [tool.uv.sources]
-netsdk-cisco-ios = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.0", subdirectory = "packages/cisco-ios" }
-netsdk-cisco-nxos = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.0", subdirectory = "packages/cisco-nxos" }
-netsdk-fortinet-fortigate = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.0", subdirectory = "packages/fortinet-fortigate" }
+netsdk-cisco-ios = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.1", subdirectory = "packages/cisco-ios" }
+netsdk-cisco-nxos = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.1", subdirectory = "packages/cisco-nxos" }
+netsdk-fortinet-fortigate = { git = "https://github.com/MahakSangwan/NetworkSDK", tag = "v0.2.1", subdirectory = "packages/fortinet-fortigate" }
 ```
 
 then `uv sync`. uv takes `netsdk-core` from the same tag on its own. Using
@@ -55,7 +55,7 @@ public PyPI, where anyone could publish a package under that name.
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-TAG=v0.2.0
+TAG=v0.2.1
 REPO=git+https://github.com/MahakSangwan/NetworkSDK@$TAG
 pip install \
   "netsdk-core[ssh,genie,rest] @ $REPO#subdirectory=packages/core" \

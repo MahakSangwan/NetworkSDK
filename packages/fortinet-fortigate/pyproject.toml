@@ -1,6 +1,6 @@
 [project]
 name = "netsdk-fortinet-fortigate"
-version = "0.2.0"
+version = "0.2.1"
 description = "netsdk SDK for Fortinet FortiGate firewalls (FortiOS REST API)"
 readme = "README.md"
 authors = [

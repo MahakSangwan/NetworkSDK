@@ -4,7 +4,7 @@ Releases are git tags of this repo. Install every netsdk package from the
 same tag (see the README). While netsdk is 0.x, all packages share one
 version.
 
-## Unreleased
+## 0.2.1 (2026-12-24)
 
 Two FortiGate additions, both asked for by teams using the SDK and
 live-verified on FortiOS 7.6 hardware. The core and Cisco packages are
@@ -24,7 +24,7 @@ unchanged.
 
 ### Upgrading
 
-Move **every** netsdk package to the new tag together, as for 0.2.0. Check
+Move **every** netsdk package to `v0.2.1` together, as for 0.2.0. Check
 two things if you use FortiGate:
 
 - **An interface can now have two addresses with `secondary=False`:** its
